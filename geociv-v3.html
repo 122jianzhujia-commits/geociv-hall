@@ -267,8 +267,8 @@ function tick(dt){
   if(st.acc>0.7){ st.acc=0; gather(); }
 }
 
-function save(){ try{ localStorage.setItem('geociv2-save', JSON.stringify(st)); }catch(e){} }
-function load(){ try{ const s=localStorage.getItem('geociv2-save'); if(s){ const o=JSON.parse(s); if(o&&o.tiles&&o.tiles.length===W*H){ st=o; return true; } } }catch(e){} return false; }
+function save(){ try{ st.version=2; localStorage.setItem('geociv2-save', JSON.stringify(st)); }catch(e){} }
+function load(){ try{ const s=localStorage.getItem('geociv2-save'); if(s){ const o=JSON.parse(s); if(o&&o.tiles&&o.tiles.length===W*H&&Array.isArray(o.builds)){ st=o; if(!st.version) st.version=1; return true; } localStorage.removeItem('geociv2-save'); } }catch(e){ try{ localStorage.removeItem('geociv2-save'); }catch(_){} } return false; }
 
 function footstep(){
   try{
