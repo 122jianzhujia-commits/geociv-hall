@@ -1,0 +1,41 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Readdy 指令（一鍵複製）</title>
+<style>
+body{background:#0b1117;color:#e9eef5;font:16px/1.7 "WenQuanYi Zen Hei","Noto Sans TC",sans-serif;padding:18px;margin:0}
+h1{font-size:18px;margin:0 0 4px}h2{font-size:15px;color:#8bd98f;margin:18px 0 8px}
+p.h{font-size:13px;color:#9fb2c4;margin:0 0 12px}
+textarea{width:100%;height:30vh;background:#121c26;color:#e9eef5;border:1px solid #24303c;border-radius:12px;padding:12px;font:15px/1.7 inherit}
+button{width:100%;margin-top:10px;min-height:52px;border:none;border-radius:12px;background:#2563eb;color:#fff;font-size:17px;font-weight:700}
+#s{font-size:13px;color:#9fb2c4;margin-top:8px}
+</style></head><body>
+<h1>Readdy 指令</h1>
+<p class="h">按「複製」→ 貼到對應專案的對話框。</p>
+<h2>A｜場地日日租（場地誌）</h2>
+<textarea id="a" readonly>請只做以下優化，不要改動版面設計、色彩、任何文案與標題：
+
+1. 首頁所有圖片加上 loading="lazy"（首屏第一張除外）。
+2. 所有導覽列連結、按鈕、主要 CTA 的可點區域至少 44x44px（min-height 44px、min-width 44px、inline-flex 置中）。
+3. 首頁與頁尾各加一個可點擊的電話連結（tel: 開頭）與一個 LINE 聯絡按鈕，兩者至少 44x44px。
+4. 確認不存在的網址會顯示清楚的「找不到頁面」畫面，不要回首頁。
+5. 不要修改網站標題（title）、meta description 或任何既有文案。
+
+完成後列出你改了哪些檔案、每個檔案改了什麼。</textarea>
+<button data-t="a">複製 A</button>
+<h2>B｜城旅月租網（把標題改回）</h2>
+<textarea id="b2" readonly>請只把網站標題改回下列文字，其他任何內容都不要動：
+
+城旅月租網 MonthStay｜台北新北月租套房雅房整層出租平台
+
+連帶更新 meta description 與 og:title 使其一致，但不要改動頁面上的其他文案、版面或功能。
+完成後告訴我改了哪幾個欄位。</textarea>
+<button data-t="b2">複製 B</button>
+<p id="s">若按鈕沒反應：長按文字框 → 全選 → 複製。</p>
+<script>
+document.querySelectorAll('button').forEach(btn=>{
+  btn.onclick=async()=>{
+    const t=document.getElementById(btn.dataset.t), s=document.getElementById('s');
+    try{ t.select(); t.setSelectionRange(0,t.value.length); const ok=document.execCommand('copy'); if(!ok) await navigator.clipboard.writeText(t.value); s.textContent='已複製：'+btn.textContent; }
+    catch(e){ try{ await navigator.clipboard.writeText(t.value); s.textContent='已複製：'+btn.textContent; }catch(_){ s.textContent='自動複製被擋，請長按文字框全選後複製。'; } }
+  };
+});
+</script></body></html>
