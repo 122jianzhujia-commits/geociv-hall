@@ -301,6 +301,8 @@ function draw(){
     const t=st.tiles[idx(x,y)];
     ctx.fillStyle = t==='grass' ? (night()?'#20303a':'#2c3f37') : (night()?'#1a2735':'#243447');
     ctx.fillRect(dx,dy,TILE-1,TILE-1);
+    if((x+y)%2===0){ ctx.fillStyle='rgba(255,255,255,0.035)'; ctx.fillRect(dx,dy,TILE-1,TILE-1); }
+    ctx.strokeStyle='rgba(255,255,255,0.10)'; ctx.lineWidth=1; ctx.strokeRect(dx+0.5,dy+0.5,TILE-1,TILE-1);
     if(t==='tree'){ ctx.fillStyle='#4c7a4a'; ctx.fillRect(dx+3,dy+2,10,9); ctx.fillStyle='#6b4a2f'; ctx.fillRect(dx+7,dy+10,2,4); }
     if(t==='rock'){ ctx.fillStyle='#8a8f98'; ctx.beginPath(); ctx.moveTo(dx+3,dy+13); ctx.lineTo(dx+8,dy+3); ctx.lineTo(dx+13,dy+13); ctx.closePath(); ctx.fill(); }
   }
@@ -355,8 +357,12 @@ function draw(){
 
   // 玩家
   const px=st.player.x*TILE-sx, py=st.player.y*TILE-sy;
-  ctx.fillStyle='#f4e8ce'; ctx.fillRect(px+4,py+3,8,8);
-  ctx.fillStyle='#2563eb'; ctx.fillRect(px+4,py+10,8,4);
+  ctx.beginPath(); ctx.arc(px+TILE/2,py+TILE/2,10,0,Math.PI*2); ctx.fillStyle='rgba(255,209,102,0.20)'; ctx.fill();
+  ctx.beginPath(); ctx.arc(px+TILE/2,py+TILE/2,10,0,Math.PI*2); ctx.strokeStyle='#ffd166'; ctx.lineWidth=2; ctx.stroke();
+  ctx.fillStyle='#f4e8ce'; ctx.fillRect(px+3,py+2,10,10);
+  ctx.fillStyle='#2563eb'; ctx.fillRect(px+3,py+10,10,5);
+  ctx.strokeStyle='#0b1220'; ctx.lineWidth=1; ctx.strokeRect(px+3.5,py+2.5,9,12);
+  ctx.lineWidth=1;
 
   // 夜間遮罩 + 哨塔視野
   if(night()){
