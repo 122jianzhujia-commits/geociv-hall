@@ -1,0 +1,41 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>最後兩項指令（一鍵複製）</title>
+<style>
+body{background:#0b1117;color:#e9eef5;font:16px/1.7 "WenQuanYi Zen Hei","Noto Sans TC",sans-serif;padding:18px;margin:0}
+h1{font-size:18px;margin:0 0 4px}h2{font-size:15px;color:#8bd98f;margin:18px 0 8px}
+p.h{font-size:13px;color:#9fb2c4;margin:0 0 12px}
+textarea{width:100%;height:26vh;background:#121c26;color:#e9eef5;border:1px solid #24303c;border-radius:12px;padding:12px;font:15px/1.7 inherit}
+button{width:100%;margin-top:10px;min-height:52px;border:none;border-radius:12px;background:#2563eb;color:#fff;font-size:17px;font-weight:700}
+#s{font-size:13px;color:#9fb2c4;margin-top:8px}
+</style></head><body>
+<h1>最後兩項</h1>
+<p class="h">各自貼到對應的 Readdy 專案對話框。</p>
+<h2>A｜場地誌（可點區域 44px）</h2>
+<textarea id="a" readonly>請只做這一件事，其他文案、版面、功能、標題都不要動：
+
+把所有導覽列連結、選單項目、卡片按鈕與主要行動按鈕（CTA）的可點區域改為至少 44x44px：
+min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center;
+
+只調整尺寸與對齊，不要改文字、顏色或排版結構。
+完成後列出你改了哪些檔案。</textarea>
+<button data-t="a">複製 A</button>
+<h2>B｜城旅月租網（標題改回＋發布）</h2>
+<textarea id="b" readonly>請只做這一件事，其他文案、版面、功能都不要動：
+
+程式裡有一處在執行時設定 document.title（也可能設定 og:title、twitter:title）。
+請把那個字串改為：
+城旅月租網 MonthStay｜台北新北月租套房雅房整層出租平台
+
+改完後請「發布（Publish）」，讓線上版本生效。
+完成後告訴我：改了哪個檔案、是否已發布。</textarea>
+<button data-t="b">複製 B</button>
+<p id="s">若按鈕沒反應：長按文字框 → 全選 → 複製。</p>
+<script>
+document.querySelectorAll('button').forEach(btn=>{
+  btn.onclick=async()=>{
+    const t=document.getElementById(btn.dataset.t), s=document.getElementById('s');
+    try{ t.select(); t.setSelectionRange(0,t.value.length); const ok=document.execCommand('copy'); if(!ok) await navigator.clipboard.writeText(t.value); s.textContent='已複製：'+btn.textContent; }
+    catch(e){ try{ await navigator.clipboard.writeText(t.value); s.textContent='已複製：'+btn.textContent; }catch(_){ s.textContent='自動複製被擋，請長按文字框全選後複製。'; } }
+  };
+});
+</script></body></html>

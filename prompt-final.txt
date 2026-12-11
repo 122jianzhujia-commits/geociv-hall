@@ -1,0 +1,18 @@
+=== A 場地誌 ===
+請只做這一件事，其他文案、版面、功能、標題都不要動：
+
+把所有導覽列連結、選單項目、卡片按鈕與主要行動按鈕（CTA）的可點區域改為至少 44x44px：
+min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center;
+
+只調整尺寸與對齊，不要改文字、顏色或排版結構。
+完成後列出你改了哪些檔案。
+
+=== B 城旅 ===
+請只做這一件事，其他文案、版面、功能都不要動：
+
+程式裡有一處在執行時設定 document.title（也可能設定 og:title、twitter:title）。
+請把那個字串改為：
+城旅月租網 MonthStay｜台北新北月租套房雅房整層出租平台
+
+改完後請「發布（Publish）」，讓線上版本生效。
+完成後告訴我：改了哪個檔案、是否已發布。
