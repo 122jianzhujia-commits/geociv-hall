@@ -17,6 +17,7 @@ canvas{display:block;width:100vw;height:100vh;image-rendering:pixelated}
 #prev{font-size:13px;line-height:1.5;color:#f0c674;background:#0d1218d9;border-radius:10px;padding:6px 10px}
 #prev:empty{display:none}
 #cancel{border-color:#7c3aed}
+#savex{display:none;position:fixed;top:10px;right:10px;z-index:8;background:#17324d;color:#cfe0f2;border:1px solid #2f5f8a;border-radius:10px;padding:10px 12px;font:inherit;font-size:13px;min-height:44px}
 #tradeBtn{min-height:44px;min-width:44px;padding:0 14px;background:#1d2a38;color:#cfe0f2;border:1px solid #3b5a78;border-radius:10px;font:inherit;font-size:14px;font-weight:700}
 #tradeBtn[aria-expanded="true"]{border-color:#67e8f9;color:#fff}
 @media (max-width:560px){
@@ -46,6 +47,7 @@ canvas{display:block;width:100vw;height:100vh;image-rendering:pixelated}
 <div id="dock">
   <div id="trade"></div>
   <div id="build"></div>
+<button id="savex" onclick="exportSave()">⤓ 匯出存檔</button>
   <button id="tradeBtn" aria-expanded="false">商隊交易 ▴</button>
 </div>
 <div id="logStack"><div id="prev"></div><div id="log">點地面移動；靠近樹/石自動採集</div></div>
@@ -56,9 +58,10 @@ canvas{display:block;width:100vw;height:100vh;image-rendering:pixelated}
     <li><b>點地面移動</b>（固定速度）；靠近樹或石頭會自動採集。</li>
     <li>選建築 → 看綠色預覽與收益提示 → 點空地放下；⛏ 拆除可退回一半材料。</li>
     <li>星形廣場只加成方形 11×11 範圍內的農田（虛線框），每座 +12%，單塊上限 +50%。</li>
-    <li>每天結算：食物給居民吃、市集產金幣；糧食不足會有人離開。</li>
+    <li>每天結算：食物給居民吃、市集產金幣；糧食不足會有人離開（但主角永遠不會消失）。</li>
     <li>收集 3 棟建築（含住宅與農田）就能點起營火，進入「營地」。</li>
   </ol>
+  <p style="font-size:13px;color:#9fb2c4;margin-top:8px">切到別的視窗／分頁時遊戲時間會暫停，切回最多補 1 秒。</p>
   <button id="go">開始</button>
 </div></div>
 <script>
@@ -356,7 +359,21 @@ function tick(dt){
   if(st.acc>0.7){ st.acc=0; gather(); }
 }
 
-function save(){ try{ st.version=2; localStorage.setItem('geociv2-save', JSON.stringify(st)); }catch(e){} }
+function save(){
+  try{ st.version=2; localStorage.setItem('geociv2-save', JSON.stringify(st)); st.saveFail=false; }
+  catch(e){ st.saveFail=true; st.log='存檔失敗：瀏覽器空間可能已滿。請按右上「匯出存檔」備份，再清理空間或換瀏覽器。'; try{ const b=document.getElementById('savex'); if(b) b.style.display='inline-block'; }catch(_){} }
+  return !st.saveFail;
+}
+function exportSave(){
+  try{
+    const raw=localStorage.getItem('geociv2-save')||JSON.stringify(st||{});
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([raw],{type:'application/json'}));
+    a.download='geociv-save-'+new Date().toISOString().slice(0,10)+'.json';
+    a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+    if(st){ st.log='已匯出存檔 JSON（在你的下載資料夾）'; render(); }
+  }catch(e){ if(st){ st.log='匯出失敗：'+e; render(); } }
+}
 function load(){ try{ const s=localStorage.getItem('geociv2-save'); if(s){ const o=JSON.parse(s); if(o&&o.tiles&&o.tiles.length===W*H&&Array.isArray(o.builds)){ st=o; for(const k in CAP) if((st.res[k]||0)>CAP[k]) st.res[k]=CAP[k]; if(!st.version) st.version=1; if(!Array.isArray(st.regrow)) st.regrow=[]; if(st.tradeDay==null){ st.tradeDay=st.day; st.tradeCount=0; } if(st.rescueGiven==null) st.rescueGiven=false; if(st.rescuePointsDone==null) st.rescuePointsDone=false; return true; } try{ localStorage.setItem('geociv2-save-bad-'+Date.now(), s); }catch(_){} BADSAVE=true; st=null; return false; } }catch(e){ try{ const raw=localStorage.getItem('geociv2-save'); if(raw) localStorage.setItem('geociv2-save-bad-'+Date.now(), raw); }catch(_){} BADSAVE=true; st=null; return false; } return false; }
 
 function footstep(){
@@ -374,6 +391,7 @@ function footstep(){
 
 function resize(){ cv.width=window.innerWidth; cv.height=window.innerHeight; }
 window.addEventListener('resize',resize); resize();
+document.addEventListener('visibilitychange',()=>{ last=performance.now(); });
 
 function camOffset(){
   return { sx: st.player.x*TILE - cv.width/2, sy: st.player.y*TILE - cv.height/2 };
@@ -520,7 +538,8 @@ function render(){
 function loop(now){
   if(!running) return;
   const dt=Math.min(0.2,(now-last)/1000); last=now;
-  tick(dt); draw(); render();
+  if(!document.hidden) tick(dt);
+  draw(); render();
   requestAnimationFrame(loop);
 }
 
@@ -596,6 +615,7 @@ function onNewDay(){
     const hasRes=st.tiles.some(t=>t==='tree'||t==='rock'||t==='stump'||t==='rubble');
     const foodProd=st.builds.some(b=>(SHAPES[b.kind]||{}).food);
     if(!st.rescueGiven&&st.res.food<=0&&!hasRes&&!foodProd){ st.rescueGiven=true; st.res.wood+=8; st.res.food+=2; st.log='救援：糧食與資源見底，補木8、食2（僅一次）'; }
+    if(st.res.food<=0&&st.pop<=1){ st.res.food=1; st.log='主角自行覓食：食物 +1（僅維持生存，不會累積）'; }
   }catch(e){}
 }
 function ensureResources(){
@@ -603,7 +623,7 @@ function ensureResources(){
     if(!st||!st.tiles||st.rescuePointsDone) return;
     if(st.tiles.some(t=>t==='tree'||t==='rock'||t==='stump'||t==='rubble')) return;
     const spots=[];
-    for(let i=0;i<st.tiles.length&&spots.length<3;i++){
+    for(let i=0;i<st.tiles.length&&spots.length<9;i++){
       if(st.tiles[i]!=='grass') continue;
       const x=i%W,y=Math.floor(i/W);
       if(st.builds.some(b=>b.x===x&&b.y===y)) continue;
@@ -612,7 +632,10 @@ function ensureResources(){
     }
     if(spots.length<3) return;
     st.tiles[spots[0]]='tree'; st.tiles[spots[1]]='tree'; st.tiles[spots[2]]='rock';
-    st.rescuePointsDone=true; st.log='地圖資源已耗盡：補 2 樹 1 石（一次性）';
+    if(!Array.isArray(st.regrow)) st.regrow=[];
+    const extra=spots.slice(3,9);
+    extra.forEach((ix,k)=>{ st.tiles[ix]='stump'; st.regrow.push({i:ix,type:(k%2?'rock':'tree'),at:st.day+2+Math.floor(k/2)}); });
+    st.rescuePointsDone=true; st.log='舊地圖資源已耗盡：補 2 樹 1 石，另有 '+extra.length+' 處會在數日內陸續長回（不會覆蓋你的建築）';
   }catch(e){}
 }
 (function(){ const el=document.getElementById('trade'); if(!el) return;
