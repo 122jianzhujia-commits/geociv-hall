@@ -1,7 +1,7 @@
 {
  "index.html": {
-  "bytes": 3398,
-  "sha256": "c7209b62b37af845095d05d50abac5632633ad9e0f62c29d288d9c6c7d37f835"
+  "bytes": 3926,
+  "sha256": "cbdf1c326227ddfa9f5353205c6ea87c2cf2b47b8b81c4141097259c492a1f54"
  },
  "geociv-v3.html": {
   "bytes": 20438,
@@ -26,5 +26,9 @@
  "README.md": {
   "bytes": 1731,
   "sha256": "ed69220a8c6c891517a9cd496432eaa8021cba2eb7464cb8e438fc6594dea2c5"
+ },
+ "LICENSE": {
+  "bytes": 665,
+  "sha256": "858613e48a78fc9b3095e9e3e55cfbaaff3f3da709bb5316ba633d787b5be670"
  }
 }

@@ -1,0 +1,23 @@
+name: 回饋 / Feedback
+description: 回報 bug、卡關或感想（公開，需 GitHub 帳號）
+title: "[回饋] "
+labels: ["feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: "此表單是公開的。不想公開請用遊戲內的 Copy / Export 自行把內容傳給我們。"
+  - type: input
+    id: build
+    attributes:
+      label: 版本／頁面
+      placeholder: "幾何文明 v3"
+  - type: textarea
+    id: what
+    attributes:
+      label: 發生什麼事
+      placeholder: "我按了…結果…"
+  - type: input
+    id: device
+    attributes:
+      label: 裝置／瀏覽器
+      placeholder: "iPhone 13 / Chrome"
