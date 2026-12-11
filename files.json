@@ -1,0 +1,30 @@
+{
+  "README.md": {
+    "bytes": 1731,
+    "sha256": "ed69220a8c6c891517a9cd496432eaa8021cba2eb7464cb8e438fc6594dea2c5"
+  },
+  "geociv-r48.html": {
+    "bytes": 15833,
+    "sha256": "bb1cbc011a3dadeac5ba3eedd8e038d30114af703fb0c7710e3bd766c73449de"
+  },
+  "geociv-v3.html": {
+    "bytes": 19889,
+    "sha256": "92abe079f6fa198c27185645a5730285143451bd95050c9ec7da41cf377e6933"
+  },
+  "hall-single.html": {
+    "bytes": 97802,
+    "sha256": "81cf4ee48701b0b41f96e28e6757beff97578bafa56d19e12f22a1ecf2074052"
+  },
+  "index.html": {
+    "bytes": 3398,
+    "sha256": "c7209b62b37af845095d05d50abac5632633ad9e0f62c29d288d9c6c7d37f835"
+  },
+  "play.html": {
+    "bytes": 24487,
+    "sha256": "9f37a534396254c13bed72522d3bb23f81e80403e9882a59a0c7f405d09466c0"
+  },
+  "tide.html": {
+    "bytes": 11439,
+    "sha256": "5602006680ebb5e7a7896dfd78ccf43ce0757cc2a032f0028a9a42df4f461f2f"
+  }
+}

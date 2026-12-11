@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>旱季 · 五分田</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:linear-gradient(180deg,#f6e7c8 0%,#e8d3a8 40%,#d9c193 100%);color:#3b2f22;font:15px/1.5 system-ui,"Noto Sans TC",sans-serif;padding:12px 10px 26px;min-height:100vh}
+h1{font-size:18px;letter-spacing:.02em}
+.sub{font-size:11.5px;color:#7a6244;margin:2px 0 8px}
+.top{display:flex;justify-content:space-between;align-items:center;font-size:13px;margin:6px 0 8px;background:#fffdf7cc;border:1px solid #d8c39a;border-radius:10px;padding:6px 10px}
+.score b{font-size:18px}.you{color:#1d6fb8}.them{color:#b3363e}
+#time{font-weight:800;color:#8a5a1e}
+#field{display:flex;gap:6px;align-items:flex-end;margin:6px 0}
+.plot{flex:1;position:relative;border-radius:8px;overflow:hidden;background:#8a7248;border:2px solid #6d5734;height:190px;display:flex;align-items:flex-end}
+.plot .water{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(180deg,#57b7e8,#1f7fc0);opacity:.85;transition:height .25s linear}
+.plot .rival{position:absolute;top:0;right:0;width:7px;background:#b3363e;transition:height .25s linear}
+.plot .soil{position:absolute;left:0;right:0;bottom:0;height:100%}
+.plot canvas{position:absolute;left:0;right:0;bottom:0;width:100%;height:100%}
+.plot .lab{position:absolute;left:0;right:0;bottom:2px;text-align:center;font-size:10px;color:#fff;text-shadow:0 1px 2px #0006;z-index:3}
+.plot.win{border-color:#1f7fc0;box-shadow:0 0 0 2px #1f7fc055 inset}
+.plot.lose{border-color:#b3363e;box-shadow:0 0 0 2px #b3363e55 inset}
+.plot .flag{position:absolute;top:4px;left:4px;font-size:11px;font-weight:800;padding:1px 5px;border-radius:999px;z-index:4}
+.plot.win .flag{background:#1d6fb8;color:#fff}
+.plot.lose .flag{background:#b3363e;color:#fff}
+.pm{display:flex;gap:4px;margin-top:4px}
+.pm button{flex:1;padding:6px 0;font:inherit;font-size:13px;border-radius:8px;border:1px solid #b79c6d;background:#fffdf7;color:#3b2f22;font-weight:700}
+.pm button:active{background:#f0e2c4}
+.row{display:flex;gap:8px;margin-top:10px}
+.row button{flex:1;padding:10px;border-radius:10px;border:1px solid #b79c6d;background:#fffdf7;font:inherit;font-weight:700}
+#pause{background:#1d6fb8;color:#fff;border:none}
+#hint{font-size:11.5px;color:#7a6244;margin-top:8px}
+#over{display:none;margin-top:10px;padding:12px;border-radius:12px;background:#fffdf7;border:1px solid #b79c6d;font-weight:800;text-align:center}
+#intro{position:fixed;inset:0;background:#2b1f12ee;display:flex;align-items:center;justify-content:center;padding:18px;z-index:60}
+#intro>div{background:#fffdf7;border-radius:16px;padding:18px;max-width:380px;width:100%;color:#3b2f22}
+#intro h2{font-size:18px;margin-bottom:6px}
+#intro p{font-size:13px;line-height:1.8;margin-bottom:10px}
+#intro ol{margin:0 0 12px 18px;font-size:13px;line-height:1.9}
+#introGo{width:100%;padding:12px;border:none;border-radius:10px;background:#1d6fb8;color:#fff;font-weight:800;font-size:15px}
+</style></head><body>
+<h1>旱季 · 五分田</h1>
+<div class="sub">颱風走了，水圳只剩這些水。你和老王，只有一個人能收成。</div>
+<div class="top">
+  <div class="score you">你 <b id="s0">0</b> 斤</div>
+  <div id="time">90s</div>
+  <div class="score them">老王 <b id="s1">0</b> 斤</div>
+</div>
+<div id="field"></div>
+<div id="hint">按 <b>引水</b> 把水引到這塊田；按 <b>停水</b> 把水讓給別塊。</div>
+<div class="row"><button id="pause">暫停</button><button id="restart">重新一季</button></div>
+<div id="over"></div>
+<div id="intro"><div>
+  <h2>旱季 · 五分田</h2>
+  <p>水圳的水只夠灌滿幾塊田。你要決定：<b>先救哪一塊</b>。</p>
+  <ol>
+    <li>你有 <b>10 單位水</b>，分在 5 塊田上。</li>
+    <li>按 <b>引水</b>：把水集中到這塊田（你的水位上升）。</li>
+    <li>按 <b>停水</b>：把這塊田的水讓給別塊。</li>
+    <li>隔壁老王也在搶同一條水圳。<b>誰先把田灌滿，誰收成</b>（+斤數）。</li>
+    <li>90 秒一季，收成多的人贏。</li>
+  </ol>
+  <button id="introGo">開始這一季</button>
+</div></div>
+<script>
+// 潮差·賽跑版 core — 每池兩條獨立進度條
+const N = 5;
+const TOTAL = 10;
+const MATCH_MS = 90000;
+const TICK_MS = 100;
+const MOVE_COOLDOWN_MS = 400;
+const GOAL = 100;
+const FILL_SECONDS = 9;  // 單池拿滿 10 單位水時，約 9 秒跑到 100%
+
+function rngFrom(seed){ let a=seed|0||1; return function(){ a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+
+function newMatch(seed){
+  const rng=rngFrom(seed);
+  const value=[0,1,2,3,4].map(()=>4+Math.floor(rng()*5)); // 4..8 分
+  return {
+    seed, rng, t:0,
+    pools:value.map(v=>({value:v, p:[0,0], owner:null})),
+    flow:[[2,2,2,2,2],[2,2,2,2,2]],
+    lastMove:[0,0], finished:false, winner:null, reason:null, paused:false,
+    score:[0,0],
+  };
+}
+
+function canMove(m,p,from,to){
+  if(m.finished||m.paused) return false;
+  if(from===to||from<0||from>=N||to<0||to>=N) return false;
+  if(m.flow[p][from]<=0) return false;
+  if(m.t-m.lastMove[p] < MOVE_COOLDOWN_MS) return false;
+  if(m.pools[from].owner!==null || m.pools[to].owner!==null) return false;
+  return true;
+}
+
+function move(m,p,from,to){
+  if(!canMove(m,p,from,to)) return false;
+  m.flow[p][from]-=1; m.flow[p][to]+=1; m.lastMove[p]=m.t;
+  return true;
+}
+
+function step(m, dt){
+  if(m.finished||m.paused) return;
+  m.t+=dt;
+  const sec=dt/1000;
+  for(let i=0;i<N;i++){
+    const pool=m.pools[i];
+    if(pool.owner!==null) continue;
+    const k = (GOAL/FILL_SECONDS)/TOTAL * sec;   // 每 1 單位水每秒增加的百分比
+    pool.p[0]=Math.min(GOAL, pool.p[0] + m.flow[0][i]*k);
+    pool.p[1]=Math.min(GOAL, pool.p[1] + m.flow[1][i]*k);
+    if(pool.p[0]>=GOAL){ pool.owner=0; m.score[0]+=pool.value; }
+    else if(pool.p[1]>=GOAL){ pool.owner=1; m.score[1]+=pool.value; }
+  }
+  if(m.t>=MATCH_MS) finish(m);
+}
+
+function finish(m){
+  m.finished=true;
+  const a=m.score[0], b=m.score[1];
+  if(a>b){ m.winner=0; m.reason='佔領分數'; }
+  else if(b>a){ m.winner=1; m.reason='佔領分數'; }
+  else {
+    let sa=0,sb=0;
+    for(const pool of m.pools){ if(pool.owner===null){ sa+=pool.p[0]; sb+=pool.p[1]; } }
+    if(sa>sb){ m.winner=0; m.reason='進度總和'; }
+    else if(sb>sa){ m.winner=1; m.reason='進度總和'; }
+    else { m.winner=null; m.reason='平手'; }
+  }
+}
+
+// 規則型 AI：把水集中到「我最接近、對手最落後」的池
+function aiThink(m,p){
+  if(m.finished||m.paused) return;
+  const open=[0,1,2,3,4].filter(i=>m.pools[i].owner===null);
+  if(!open.length) return;
+  let best=-1, bestScore=-1e9;
+  for(const i of open){
+    const mine=m.pools[i].p[p], opp=m.pools[i].p[1-p];
+    const v=m.pools[i].value;
+    const sc=(mine-opp)*1.0 + v*3 - opp*0.4;
+    if(sc>bestScore){ bestScore=sc; best=i; }
+  }
+  if(best<0) return;
+  let from=-1, worst=1e9;
+  for(const i of open){
+    if(i===best) continue;
+    if(m.flow[p][i]<=0) continue;
+    if(m.flow[p][i]<worst){ worst=m.flow[p][i]; from=i; }
+  }
+  if(from>=0 && canMove(m,p,from,best)) move(m,p,from,best);
+}
+
+
+const qs=new URLSearchParams(location.search);
+const SCALE=Math.max(1,Math.min(20,Number(qs.get('speed')||1)));
+let m=null,raf=null,last=0,acc=0,started=false,plots=[];
+const el=id=>document.getElementById(id);
+
+function makePlots(){
+  const box=el('field'); box.innerHTML='';
+  plots=[];
+  for(let i=0;i<N;i++){
+    const d=document.createElement('div'); d.className='plot';
+    d.innerHTML='<div class="soil"></div>'+
+      '<div class="water" style="height:0%"></div>'+
+      '<div class="rival" style="height:0%"></div>'+
+      '<canvas width="80" height="190"></canvas>'+
+      '<div class="lab">0 斤</div>'+
+      '<div class="flag" style="display:none"></div>';
+    const pm=document.createElement('div'); pm.className='pm';
+    pm.innerHTML='<button data-i="'+i+'" data-dir="1">引水</button><button data-i="'+i+'" data-dir="-1">停水</button>';
+    d.appendChild(pm);
+    box.appendChild(d);
+    plots.push(d);
+  }
+}
+
+function drawRice(cv, progress, wet){
+  const ctx=cv.getContext('2d');
+  ctx.clearRect(0,0,cv.width,cv.height);
+  const n=3;
+  for(let k=0;k<n;k++){
+    const x=cv.width*(0.3+0.2*k);
+    const g=Math.min(1, progress/70);
+    const h=8+g*70;
+    const y=cv.height-4;
+    ctx.strokeStyle = wet? '#1f6b2e' : '#5d6b3a';
+    ctx.lineWidth=2;
+    ctx.beginPath();
+    ctx.moveTo(x,y); ctx.quadraticCurveTo(x+4,y-h*0.6,x+2,y-h);
+    ctx.stroke();
+    if(g>0.5){
+      ctx.fillStyle= progress>=100? '#d9a520' : '#3f8b3d';
+      for(let q=0;q<3;q++){
+        ctx.beginPath();
+        ctx.ellipse(x+2, y-h*0.55+q*8, 3.2, 6.5, (q-1)*0.5, 0, Math.PI*2);
+        ctx.fill();
+      }
+    }
+  }
+}
+
+function start(){
+  m=newMatch(Number(qs.get('seed')||Math.floor(Math.random()*1e9)));
+  last=performance.now(); acc=0;
+  el('over').style.display='none';
+  loop(); render();
+}
+
+function loop(){
+  cancelAnimationFrame(raf);
+  const frame=(now)=>{
+    const dt=Math.min(200, now-last); last=now;
+    if(!m.paused && !m.finished){
+      acc+=dt*SCALE;
+      while(acc>=TICK_MS){ step(m,TICK_MS); aiThink(m,1); acc-=TICK_MS; }
+    }
+    render();
+    if(!m.finished) raf=requestAnimationFrame(frame);
+  };
+  raf=requestAnimationFrame(frame);
+}
+
+function adjust(i,dir){
+  if(!m||m.finished||m.paused) return;
+  const open=[0,1,2,3,4].filter(k=>m.pools[k].owner===null);
+  if(dir>0){
+    let from=-1,best=-1;
+    for(const k of open){ if(k===i) continue; if(m.flow[0][k]>best){best=m.flow[0][k]; from=k;} }
+    if(from>=0) move(m,0,from,i);
+  } else {
+    let to=-1,worst=99;
+    for(const k of open){ if(k===i) continue; if(m.flow[0][k]<worst){worst=m.flow[0][k]; to=k;} }
+    if(to>=0) move(m,0,i,to);
+  }
+  render();
+}
+
+function render(){
+  el('time').textContent = m.finished? '一季結束' : Math.max(0,Math.ceil((MATCH_MS-m.t)/1000))+'s';
+  el('s0').textContent=m.score[0]; el('s1').textContent=m.score[1];
+  for(let i=0;i<N;i++){
+    const pool=m.pools[i], d=plots[i];
+    d.className='plot'+(pool.owner===0?' win':pool.owner===1?' lose':'');
+    d.children[1].style.height=Math.min(100,pool.p[0])+'%';
+    d.children[2].style.height=Math.min(100,pool.p[1])+'%';
+    const cv=d.children[3];
+    drawRice(cv, Math.max(pool.p[0],pool.p[1]), pool.p[0]>0);
+    d.children[4].textContent = pool.owner===0? (pool.value+' 斤 你的') : pool.owner===1? (pool.value+' 斤 老王的') : (m.flow[0][i]+' 單位水');
+    const flag=d.children[5];
+    if(pool.owner===null){ flag.style.display='none'; }
+    else { flag.style.display='block'; flag.textContent = pool.owner===0? '你的田':'老王的田'; }
+  }
+  if(m.finished){
+    el('over').style.display='block';
+    const t=m.winner===null?'平手':(m.winner===0?'你收成比較多':'老王收成比較多');
+    el('over').textContent=t+'（'+m.reason+'）— 你 '+m.score[0]+' 斤 : '+m.score[1]+' 斤';
+  }
+}
+
+el('field').addEventListener('click',(e)=>{
+  const b=e.target.closest('button[data-dir]'); if(!b) return;
+  adjust(Number(b.dataset.i), Number(b.dataset.dir));
+});
+el('pause').onclick=()=>{ if(!started) return; m.paused=!m.paused; render(); };
+el('restart').onclick=()=>{ started=true; start(); };
+el('introGo').onclick=()=>{ started=true; el('intro').style.display='none'; start(); };
+makePlots();
+
+</script></body></html>

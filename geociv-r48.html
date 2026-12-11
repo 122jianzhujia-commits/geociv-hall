@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>幾何文明 · 荒地（v2）</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0d1218;color:#e8eef7;font:14px/1.5 system-ui,"Noto Sans TC",sans-serif;overflow:hidden}
+canvas{display:block;width:100vw;height:100vh;image-rendering:pixelated}
+#hud{position:absolute;left:8px;top:8px;background:#0d1218cc;border:1px solid #24303c;border-radius:10px;padding:8px 10px;font-size:12px;line-height:1.7}
+#hud b{color:#7dd3fc}
+#build{position:absolute;right:8px;bottom:8px;display:flex;gap:6px;flex-wrap:wrap;max-width:66vw;justify-content:flex-end}
+#build button{background:#16232e;border:1px solid #2b3d4d;color:#e8eef7;border-radius:10px;padding:8px 10px;font:inherit;font-size:12px}
+#build button:disabled{opacity:.4}
+#log{position:absolute;left:8px;bottom:8px;max-width:52vw;font-size:12px;color:#9fb6c6;background:#0d1218cc;border-radius:10px;padding:6px 10px}
+#intro{position:fixed;inset:0;background:#0d1218ee;display:flex;align-items:center;justify-content:center;padding:18px;z-index:20}
+#intro>div{background:#131c25;border:1px solid #2b3d4d;border-radius:16px;padding:18px;max-width:400px;width:100%}
+#intro h1{font-size:18px;margin-bottom:6px}
+#intro p,#intro li{font-size:13px;color:#cbd5e1;line-height:1.8}
+#intro ol{margin:8px 0 12px 18px}
+#go{width:100%;padding:12px;border:none;border-radius:10px;background:#2563eb;color:#fff;font-weight:800}
+</style></head><body>
+<canvas id="cv"></canvas>
+<div id="hud">
+  <div><b id="res">木 0 · 石 0 · 食 0 · 金 0</b></div>
+  <div id="dayline">第 1 天 06:00 · 白天</div>
+  <div id="mstone">階段：荒地　居民 0　心情 50</div>
+</div>
+<div id="build"></div>
+<div id="log">點地面移動；靠近樹/石自動採集</div>
+<div id="intro"><div>
+  <h1>幾何文明 · 荒地</h1>
+  <p>當最後一顆墜星熄滅，這片荒原只剩你與一盞快沒油的提燈。</p>
+  <ol>
+    <li><b>點地面移動</b>（固定速度）；靠近樹或石頭會自動採集。</li>
+    <li>右下角選建築 → 點空地放下（可先看綠色預覽）。</li>
+    <li>居民依時間作息：早上有人去澆水，晚上有人回到營火旁。</li>
+    <li>每天結算：食物給居民吃、市集產金幣；糧食不足會有人離開。</li>
+    <li>收集 3 棟建築（含住宅與農田）就能點起營火，進入「營地」。</li>
+  </ol>
+  <button id="go">開始</button>
+</div></div>
+<script>
+const TILE=16, W=40, H=40;
+const SHAPES={
+  square:{name:'方形・住宅',cost:{wood:10},color:'#8fb3d9',pop:4},
+  circle:{name:'圓形・農田',cost:{wood:8},color:'#8bd98f',food:2},
+  triangle:{name:'三角・哨塔',cost:{stone:8},color:'#d9a68f',vision:6},
+  hex:{name:'六角・工坊',cost:{stone:10},color:'#c9a8e0',craft:1},
+  diamond:{name:'菱形・市集',cost:{wood:6,stone:6},color:'#e8d38f',gold:3},
+  star:{name:'星形・廣場',cost:{stone:5},color:'#f0c674',happy:10}
+};
+const KEY_ORDER=Object.keys(SHAPES);
+const SPEED=6;              // 玩家每秒走幾格（固定速度）
+const NPC_SPEED=3.2;
+const DAY_SECONDS=120;
+
+const cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+let st=null, running=false, last=0, buildKind=null, preview=null, audioCtx=null;
+
+function rng(seed){ let a=seed|0||1; return ()=>{ a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+
+function newState(seed){
+  const r=rng(seed||Date.now());
+  const tiles=[];
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++){
+    const v=r();
+    tiles.push(v<0.10?'tree':(v<0.16?'rock':'grass'));
+  }
+  // 清出中央空地當營地
+  for(let y=18;y<23;y++) for(let x=18;x<23;x++) tiles[y*W+x]='grass';
+  return {
+    seed: seed||Date.now(), day:1, t:0,
+    res:{wood:6,stone:4,food:8,gold:0},
+    player:{x:20.5,y:20.5,tx:20.5,ty:20.5},
+    tiles, builds:[], npcs:mkNpcs(), stage:0, pop:2, msg:'荒地', happy:50,
+    log:'', done:{}, campfire:false,
+  };
+}
+
+function mkNpcs(){
+  return [
+    {id:'farmer', name:'葛蘭', x:16.5, y:16.5, tx:16.5, ty:16.5, color:'#d9b38f', role:'澆水'},
+    {id:'trader', name:'托比', x:24.5, y:16.5, tx:24.5, ty:16.5, color:'#9fb3d9', role:'吹笛'},
+    {id:'kid',    name:'露娜', x:16.5, y:24.5, tx:16.5, ty:24.5, color:'#e0b3e0', role:'拾荒'}
+  ];
+}
+
+const idx=(x,y)=>y*W+x;
+const tileAt=(x,y)=>(x<0||y<0||x>=W||y>=H)?'void':st.tiles[idx(x,y)];
+function setTile(x,y,v){ if(x>=0&&y>=0&&x<W&&y<H) st.tiles[idx(x,y)]=v; }
+const buildAt=(x,y)=>st.builds.find(b=>b.x===x&&b.y===y);
+const night=()=>st.t>DAY_SECONDS*0.66;
+
+function clamp(v,a,b){ return Math.max(a,Math.min(b,v)); }
+
+function moveTarget(x,y){
+  const p=st.player;
+  p.tx=clamp(x+0.5,0.5,W-0.5);
+  p.ty=clamp(y+0.5,0.5,H-0.5);
+}
+
+function walkable(x,y){
+  const t=tileAt(Math.floor(x),Math.floor(y));
+  if(t==='tree'||t==='rock'||t==='void') return false;
+  if(buildAt(Math.floor(x),Math.floor(y))) return false;
+  return true;
+}
+
+function gather(){
+  const p=st.player, px=Math.floor(p.x), py=Math.floor(p.y);
+  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+    const t=tileAt(px+dx,py+dy);
+    if(t==='tree'){ setTile(px+dx,py+dy,'grass'); st.res.wood+=3; st.log='採到木材 +3'; return; }
+    if(t==='rock'){ setTile(px+dx,py+dy,'grass'); st.res.stone+=2; st.log='採到石頭 +2'; return; }
+  }
+}
+
+const canAfford=c=>Object.entries(c).every(([k,v])=>st.res[k]>=v);
+function pay(c){ Object.entries(c).forEach(([k,v])=>st.res[k]-=v); }
+
+function placeAt(x,y){
+  if(!buildKind) return;
+  if(x<0||y<0||x>=W||y>=H) return;
+  if(tileAt(x,y)!=='grass' || buildAt(x,y)){ st.log='這裡不能建'; return; }
+  const s=SHAPES[buildKind];
+  if(!canAfford(s.cost)){ st.log='資源不足：'+s.name; return; }
+  pay(s.cost);
+  st.builds.push({kind:buildKind,x,y});
+  if(s.pop) st.pop+=s.pop;
+  st.log='建成 '+s.name;
+  checkStage(); save();
+}
+
+function neighborsSame(x,y,kind){
+  let n=0;
+  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+    const b=buildAt(x+dx,y+dy);
+    if(b&&b.kind===kind) n++;
+  }
+  return n;
+}
+function bonusAt(x,y,kind){ return 1 + Math.min(0.5, 0.1*neighborsSame(x,y,kind)); }
+
+function starBonus(){
+  // 星形廣場：半徑 5 內，每座 +10% 食物產出
+  let b=0;
+  for(const s of st.builds.filter(b=>b.kind==='star')){
+    if(st.builds.some(o=>o!==s && Math.abs(o.x-s.x)<=5 && Math.abs(o.y-s.y)<=5)) b+=0.1; else b+=0.1;
+  }
+  return 1 + Math.min(0.5, b);
+}
+
+function settleDay(){
+  let food=0, gold=0, mats=0;
+  for(const b of st.builds){
+    const s=SHAPES[b.kind], m=bonusAt(b.x,b.y,b.kind);
+    if(s.food) food += s.food*m;
+    if(s.gold) gold += s.gold*m;
+    if(s.craft) mats += s.craft*m;
+  }
+  food = food * starBonus();
+  st.res.food += food;
+  st.res.gold += gold;
+  st.res.stone += mats;
+  const eat = st.pop;
+  st.res.food -= eat;
+  if(st.res.food < 0){
+    st.res.food = 0;
+    if(st.pop>1){ st.pop-=1; st.log='糧食不足，一位居民離開了'; }
+  } else {
+    st.log='結算：食物 +'+food.toFixed(1)+'、金幣 +'+gold.toFixed(1)+'、建材 +'+mats.toFixed(1)+'，'+eat+' 位居民吃掉 '+eat;
+  }
+  st.happy = clamp(50 + st.builds.filter(b=>b.kind==='star').length*10 - (st.res.food===0?20:0), 0, 100);
+}
+
+function checkStage(){
+  const n=st.builds.length, kinds=new Set(st.builds.map(b=>b.kind)).size;
+  const hasSq=st.builds.some(b=>b.kind==='square'), hasCi=st.builds.some(b=>b.kind==='circle');
+  let s=0;
+  if(n>=3 && hasSq && hasCi && st.pop>=2) s=1;
+  if(n>=10 && st.pop>=8 && kinds>=4) s=2;
+  if(n>=20 && st.pop>=20 && kinds===6) s=3;
+  if(s>st.stage){
+    st.stage=s; st.msg=['荒地','營地','聚落','村落'][s];
+    if(s>=1 && !st.campfire){ st.campfire=true; st.log='★ 你點起了營火。'; }
+    else st.log='★ 升級：'+st.msg;
+  }
+}
+
+function tickPlayer(dt){
+  const p=st.player;
+  const dx=p.tx-p.x, dy=p.ty-p.y;
+  const d=Math.hypot(dx,dy);
+  if(d<0.02){ p.x=p.tx; p.y=p.ty; return; }
+  const step=Math.min(d, SPEED*dt);
+  const nx=p.x+dx/d*step, ny=p.y+dy/d*step;
+  if(walkable(nx,ny)){ p.x=nx; p.y=ny; }
+  else { p.tx=p.x; p.ty=p.y; }
+}
+
+function tickNpcs(dt){
+  const hour = (st.t/DAY_SECONDS)*24; // 0-24
+  for(const n of st.npcs){
+    let goal=null;
+    if(n.id==='farmer') goal = (hour>=7&&hour<11)? {x:14,y:14} : (night()? {x:20.5,y:20.5} : {x:17,y:18});
+    if(n.id==='trader') goal = (hour>=18&&hour<23)? {x:21.5,y:20.5} : (night()? {x:20.5,y:20.5} : {x:25,y:17});
+    if(n.id==='kid')    goal = (hour>=13&&hour<16)? {x:26,y:26} : (night()? {x:20.5,y:20.5} : {x:15,y:23});
+    if(!goal) continue;
+    n.tx=goal.x; n.ty=goal.y;
+    const dx=n.tx-n.x, dy=n.ty-n.y, d=Math.hypot(dx,dy);
+    if(d>0.05){ const s=Math.min(d, NPC_SPEED*dt); n.x+=dx/d*s; n.y+=dy/d*s; }
+  }
+}
+
+function tick(dt){
+  st.t+=dt;
+  if(st.t>=DAY_SECONDS){ st.t=0; st.day++; settleDay(); save(); }
+  tickPlayer(dt); tickNpcs(dt);
+  st.acc=(st.acc||0)+dt;
+  if(st.acc>0.7){ st.acc=0; gather(); }
+}
+
+function save(){ try{ localStorage.setItem('geociv2-save', JSON.stringify(st)); }catch(e){} }
+function load(){ try{ const s=localStorage.getItem('geociv2-save'); if(s){ const o=JSON.parse(s); if(o&&o.tiles&&o.tiles.length===W*H){ st=o; return true; } } }catch(e){} return false; }
+
+function footstep(){
+  try{
+    if(!audioCtx) return;
+    const t=audioCtx.currentTime;
+    const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.type='triangle'; o.frequency.setValueAtTime(90+Math.random()*60,t);
+    g.gain.setValueAtTime(0.0001,t);
+    g.gain.exponentialRampToValueAtTime(0.05,t+0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+0.09);
+    o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t+0.1);
+  }catch(e){}
+}
+
+function resize(){ cv.width=window.innerWidth; cv.height=window.innerHeight; }
+window.addEventListener('resize',resize); resize();
+
+function camOffset(){
+  return { sx: st.player.x*TILE - cv.width/2, sy: st.player.y*TILE - cv.height/2 };
+}
+
+function draw(){
+  const {sx,sy}=camOffset();
+  ctx.fillStyle = night()? '#0e1720' : '#1a2733';
+  ctx.fillRect(0,0,cv.width,cv.height);
+
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++){
+    const dx=x*TILE-sx, dy=y*TILE-sy;
+    if(dx<-TILE||dy<-TILE||dx>cv.width||dy>cv.height) continue;
+    const t=st.tiles[idx(x,y)];
+    ctx.fillStyle = t==='grass' ? (night()?'#20303a':'#2c3f37') : (night()?'#1a2735':'#243447');
+    ctx.fillRect(dx,dy,TILE-1,TILE-1);
+    if(t==='tree'){ ctx.fillStyle='#4c7a4a'; ctx.fillRect(dx+3,dy+2,10,9); ctx.fillStyle='#6b4a2f'; ctx.fillRect(dx+7,dy+10,2,4); }
+    if(t==='rock'){ ctx.fillStyle='#8a8f98'; ctx.beginPath(); ctx.moveTo(dx+3,dy+13); ctx.lineTo(dx+8,dy+3); ctx.lineTo(dx+13,dy+13); ctx.closePath(); ctx.fill(); }
+  }
+
+  // 預覽
+  if(buildKind && preview){
+    const ok = tileAt(preview.x,preview.y)==='grass' && !buildAt(preview.x,preview.y) && canAfford(SHAPES[buildKind].cost);
+    ctx.fillStyle = ok? 'rgba(74,222,128,.35)' : 'rgba(248,113,113,.35)';
+    ctx.fillRect(preview.x*TILE-sx, preview.y*TILE-sy, TILE-1, TILE-1);
+  }
+
+  // 建築
+  for(const b of st.builds){
+    const dx=b.x*TILE-sx, dy=b.y*TILE-sy, s=SHAPES[b.kind];
+    ctx.fillStyle=s.color; ctx.beginPath();
+    const cx=dx+TILE/2, cy=dy+TILE/2, r=6;
+    if(b.kind==='square') ctx.rect(dx+3,dy+3,10,10);
+    else if(b.kind==='circle') ctx.arc(cx,cy,r,0,7);
+    else if(b.kind==='triangle'){ ctx.moveTo(cx,dy+3); ctx.lineTo(dx+12,dy+13); ctx.lineTo(dx+4,dy+13); ctx.closePath(); }
+    else if(b.kind==='hex'){ for(let i=0;i<6;i++){ const a=Math.PI/3*i; const xx=cx+r*Math.cos(a), yy=cy+r*Math.sin(a); i?ctx.lineTo(xx,yy):ctx.moveTo(xx,yy);} ctx.closePath(); }
+    else if(b.kind==='diamond'){ ctx.moveTo(cx,dy+3); ctx.lineTo(dx+13,cy); ctx.lineTo(cx,dy+13); ctx.lineTo(dx+3,cy); ctx.closePath(); }
+    else { for(let i=0;i<10;i++){ const a=Math.PI/5*i-Math.PI/2; const rr=i%2?r*0.45:r; const xx=cx+rr*Math.cos(a), yy=cy+rr*Math.sin(a); i?ctx.lineTo(xx,yy):ctx.moveTo(xx,yy);} ctx.closePath(); }
+    ctx.fill();
+  }
+
+  // 營火
+  if(st.campfire){
+    const fx=20.5*TILE-sx, fy=20.5*TILE-sy;
+    ctx.fillStyle=night()? '#ffb347' : '#c98a3a';
+    ctx.beginPath(); ctx.arc(fx,fy,5,0,7); ctx.fill();
+  }
+
+  // 居民
+  for(const n of st.npcs){
+    const nx=n.x*TILE-sx, ny=n.y*TILE-sy;
+    ctx.fillStyle=n.color; ctx.fillRect(nx+5,ny+4,6,7);
+    ctx.fillStyle='#2b2b2b'; ctx.fillRect(nx+5,ny+11,6,3);
+  }
+
+  // 玩家
+  const px=st.player.x*TILE-sx, py=st.player.y*TILE-sy;
+  ctx.fillStyle='#f4e8ce'; ctx.fillRect(px+4,py+3,8,8);
+  ctx.fillStyle='#2563eb'; ctx.fillRect(px+4,py+10,8,4);
+
+  // 夜間遮罩 + 哨塔視野
+  if(night()){
+    ctx.fillStyle='rgba(8,14,26,0.55)'; ctx.fillRect(0,0,cv.width,cv.height);
+    for(const b of st.builds.filter(b=>b.kind==='triangle')){
+      const tx=b.x*TILE-sx+TILE/2, ty=b.y*TILE-sy+TILE/2;
+      const g=ctx.createRadialGradient(tx,ty,10,tx,ty,6*TILE);
+      g.addColorStop(0,'rgba(255,240,200,0.22)'); g.addColorStop(1,'rgba(255,240,200,0)');
+      ctx.fillStyle=g; ctx.beginPath(); ctx.arc(tx,ty,6*TILE,0,7); ctx.fill();
+    }
+  }
+}
+
+function render(){
+  document.getElementById('res').textContent='木 '+st.res.wood+' · 石 '+st.res.stone+' · 食 '+st.res.food.toFixed(1)+' · 金 '+st.res.gold.toFixed(1);
+  const hour=Math.floor((st.t/DAY_SECONDS)*24);
+  document.getElementById('dayline').textContent='第 '+st.day+' 天 '+String(hour).padStart(2,'0')+':00 · '+(night()?'夜晚':'白天');
+  document.getElementById('mstone').textContent='階段：'+st.msg+'　居民 '+st.pop+'　心情 '+Math.round(st.happy);
+  document.getElementById('log').textContent = st.log || (buildKind? '點地面放建築（'+SHAPES[buildKind].name+'）' : '點地面移動；靠近樹/石自動採集');
+  const bb=document.getElementById('build');
+  if(bb.children.length===0){
+    KEY_ORDER.forEach((k,i)=>{
+      const b=document.createElement('button');
+      b.textContent=(i+1)+' '+SHAPES[k].name;
+      b.onclick=()=>{ buildKind = (buildKind===k? null : k); preview=null; render(); };
+      bb.appendChild(b);
+    });
+  }
+  [...bb.children].forEach((b,i)=>{
+    const k=KEY_ORDER[i];
+    b.disabled=!canAfford(SHAPES[k].cost);
+    b.style.outline = buildKind===k? '2px solid #67e8f9' : 'none';
+  });
+}
+
+function loop(now){
+  if(!running) return;
+  const dt=Math.min(0.2,(now-last)/1000); last=now;
+  tick(dt); draw(); render();
+  requestAnimationFrame(loop);
+}
+
+cv.addEventListener('pointermove',(e)=>{
+  if(!buildKind) return;
+  const {sx,sy}=camOffset();
+  preview={ x:Math.floor((e.clientX+sx)/TILE), y:Math.floor((e.clientY+sy)/TILE) };
+});
+cv.addEventListener('click',(e)=>{
+  const {sx,sy}=camOffset();
+  const tx=Math.floor((e.clientX+sx)/TILE), ty=Math.floor((e.clientY+sy)/TILE);
+  if(buildKind){ placeAt(tx,ty); return; }
+  moveTarget(tx,ty);
+  footstep();
+});
+
+window.addEventListener('keydown',(e)=>{
+  if(!running) return;
+  const p=st.player;
+  const dir={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],w:[0,-1],s:[0,1],a:[-1,0],d:[1,0]}[e.key];
+  if(dir){
+    const nx=clamp(Math.floor(p.x)+dir[0],0,W-1), ny=clamp(Math.floor(p.y)+dir[1],0,H-1);
+    if(walkable(nx+0.5,ny+0.5)) moveTarget(nx,ny);
+    footstep();
+  }
+  if(e.key>='1'&&e.key<='6'){ buildKind=KEY_ORDER[Number(e.key)-1]; preview=null; render(); }
+  if(e.key==='Escape'){ buildKind=null; preview=null; render(); }
+});
+
+document.getElementById('go').onclick=()=>{
+  document.getElementById('intro').style.display='none';
+  try{ audioCtx=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){}
+  if(!st) st=newState();
+  running=true; last=performance.now(); requestAnimationFrame(loop);
+};
+
+if(load()){ st.log='讀取存檔：第 '+st.day+' 天，'+st.msg; }
+window.__geociv={ st:()=>st, placeAt, gather, save, tick, checkStage, settleDay, moveTarget, setKind:(k)=>{buildKind=k;} };
+
+</script></body></html>
