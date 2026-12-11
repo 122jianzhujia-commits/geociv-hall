@@ -4,23 +4,27 @@
 <title>幾何文明 · 荒地（v2）</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
-body{background:#0d1218;color:#e8eef7;font:14px/1.5 system-ui,"Noto Sans TC",sans-serif;overflow:hidden}
+body{background:#0b1218;color:#e8eef7;font:14px/1.5 system-ui,"Noto Sans TC",sans-serif;overflow:hidden}
 canvas{display:block;width:100vw;height:100vh;image-rendering:pixelated}
-#hud{position:absolute;left:8px;top:8px;background:#0d1218cc;border:1px solid #24303c;border-radius:10px;padding:8px 10px;font-size:12px;line-height:1.7}
+#hud{position:absolute;left:8px;top:8px;background:#0d1218d9;border:1px solid #2a3a48;border-radius:10px;padding:8px 12px;font-size:14px;line-height:1.6;max-width:62vw}
 #hud b{color:#7dd3fc}
-#build{position:absolute;right:8px;bottom:8px;display:flex;gap:6px;flex-wrap:wrap;max-width:66vw;justify-content:flex-end}
-#build button{background:#16232e;border:1px solid #2b3d4d;color:#e8eef7;border-radius:10px;padding:8px 10px;font:inherit;font-size:12px}
-#build button:disabled{opacity:.4}
-#log{position:absolute;left:8px;bottom:8px;max-width:52vw;font-size:12px;color:#9fb6c6;background:#0d1218cc;border-radius:10px;padding:6px 10px}
-#prev{position:absolute;left:8px;bottom:52px;max-width:52vw;font-size:12px;color:#f0c674;background:#0d1218cc;border-radius:10px;padding:5px 10px;display:block}
+#dock{position:fixed;right:8px;bottom:8px;display:flex;flex-direction:column;align-items:flex-end;gap:8px;z-index:6;max-width:calc(100vw - 16px)}
+#build{display:flex;gap:6px;flex-wrap:wrap;max-width:66vw;justify-content:flex-end}
+#build button{background:#16232e;border:1px solid #2b3d4d;color:#e8eef7;border-radius:10px;padding:10px 12px;font:inherit;font-size:14px;line-height:1.15;min-height:44px;min-width:44px}
+#build button:disabled{opacity:.45}
+#logStack{position:fixed;left:8px;bottom:8px;max-width:52vw;display:flex;flex-direction:column;gap:6px;z-index:5}
+#log{font-size:13px;line-height:1.55;min-height:52px;color:#b9cddd;background:#0d1218d9;border:1px solid #1d2a36;border-radius:10px;padding:8px 10px;white-space:pre-line}
+#prev{font-size:13px;line-height:1.5;color:#f0c674;background:#0d1218d9;border-radius:10px;padding:6px 10px}
 #prev:empty{display:none}
 #cancel{border-color:#7c3aed}
+#tradeBtn{min-height:44px;min-width:44px;padding:0 14px;background:#1d2a38;color:#cfe0f2;border:1px solid #3b5a78;border-radius:10px;font:inherit;font-size:14px;font-weight:700}
+#tradeBtn[aria-expanded="true"]{border-color:#67e8f9;color:#fff}
 @media (max-width:560px){
-  #hud{font-size:11px;padding:6px 8px;left:6px;top:6px;max-width:60vw}
-  #build{max-width:calc(100vw - 12px);right:6px;bottom:6px;gap:5px}
-  #build button{padding:7px 8px;font-size:11px}
-  #log{bottom:96px;max-width:calc(100vw - 12px);left:6px;font-size:11px}
-  #prev{bottom:140px;max-width:calc(100vw - 12px);left:6px;font-size:11px}
+  #hud{font-size:14px;padding:6px 9px;left:6px;top:6px;max-width:calc(100vw - 12px)}
+  #dock{right:6px;bottom:6px}
+  #build{max-width:calc(100vw - 12px);gap:5px}
+  #build button{padding:9px 8px;font-size:13px}
+  #logStack{top:104px;bottom:auto;left:6px;right:6px;max-width:none}
 }
 #intro{position:fixed;inset:0;background:#0d1218ee;display:flex;align-items:center;justify-content:center;padding:18px;z-index:20}
 #intro>div{background:#131c25;border:1px solid #2b3d4d;border-radius:16px;padding:18px;max-width:400px;width:100%}
@@ -28,9 +32,10 @@ canvas{display:block;width:100vw;height:100vh;image-rendering:pixelated}
 #intro p,#intro li{font-size:13px;color:#cbd5e1;line-height:1.8}
 #intro ol{margin:8px 0 12px 18px}
 #go{width:100%;padding:12px;border:none;border-radius:10px;background:#2563eb;color:#fff;font-weight:800}
-#trade{position:fixed;left:8px;bottom:8px;display:flex;gap:6px;flex-wrap:wrap;z-index:6;max-width:92vw}
-#trade button{background:#1d2a38;color:#cfe0f2;border:1px solid #2f4a63;border-radius:8px;padding:6px 8px;font-size:12px}
-#trade button:active{background:#2563eb}#trade .tt{font-size:11px;color:#8ea3b6;align-self:center}
+#trade{position:absolute;right:0;bottom:calc(100% + 8px);display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100vw - 16px);visibility:hidden;background:#0d1218e6;border:1px solid #24303c;border-radius:12px;padding:8px}
+#trade.open{visibility:visible}
+#trade button{background:#1d2a38;color:#cfe0f2;border:1px solid #2f4a63;border-radius:8px;min-height:44px;min-width:44px;padding:8px 10px;font-size:13px}
+#trade button:active{background:#2563eb}
 </style></head><body>
 <canvas id="cv"></canvas>
 <div id="hud">
@@ -38,10 +43,12 @@ canvas{display:block;width:100vw;height:100vh;image-rendering:pixelated}
   <div id="dayline">第 1 天 06:00 · 白天</div>
   <div id="mstone">階段：荒地　居民 0　心情 50</div>
 </div>
-<div id="build"></div>
-<div id="prev"></div>
-<div id="trade"></div>
-<div id="log">點地面移動；靠近樹/石自動採集</div>
+<div id="dock">
+  <div id="trade"></div>
+  <div id="build"></div>
+  <button id="tradeBtn" aria-expanded="false">商隊交易 ▴</button>
+</div>
+<div id="logStack"><div id="prev"></div><div id="log">點地面移動；靠近樹/石自動採集</div></div>
 <div id="intro"><div>
   <h1>幾何文明 · 荒地</h1>
   <p>當最後一顆墜星熄滅，這片荒原只剩你與一盞快沒油的提燈。</p>
@@ -71,6 +78,7 @@ const DAY_SECONDS=120;
 
 const cv=document.getElementById('cv'), ctx=cv.getContext('2d');
 let st=null, running=false, last=0, buildKind=null, preview=null, audioCtx=null, BADSAVE=false;
+let logLines=[], lastLog=null;
 
 function rng(seed){ let a=seed|0||1; return ()=>{ a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
 
@@ -296,14 +304,14 @@ function camOffset(){
 
 function draw(){
   const {sx,sy}=camOffset();
-  ctx.fillStyle = night()? '#0e1720' : '#1a2733';
+  ctx.fillStyle = night()? '#0a1016' : '#0b1218';
   ctx.fillRect(0,0,cv.width,cv.height);
 
   for(let y=0;y<H;y++) for(let x=0;x<W;x++){
     const dx=x*TILE-sx, dy=y*TILE-sy;
     if(dx<-TILE||dy<-TILE||dx>cv.width||dy>cv.height) continue;
     const t=st.tiles[idx(x,y)];
-    ctx.fillStyle = t==='grass' ? (night()?'#20303a':'#2c3f37') : (night()?'#1a2735':'#243447');
+    ctx.fillStyle = t==='grass' ? (night()?'#4a6a55':'#4e6956') : (night()?'#0a1016':'#0b1218');
     ctx.fillRect(dx,dy,TILE-1,TILE-1);
     if((x+y)%2===0){ ctx.fillStyle='rgba(255,255,255,0.035)'; ctx.fillRect(dx,dy,TILE-1,TILE-1); }
     ctx.strokeStyle='rgba(255,255,255,0.10)'; ctx.lineWidth=1; ctx.strokeRect(dx+0.5,dy+0.5,TILE-1,TILE-1);
@@ -385,7 +393,9 @@ function render(){
   const hour=Math.floor((st.t/DAY_SECONDS)*24);
   document.getElementById('dayline').textContent='第 '+st.day+' 天 '+String(hour).padStart(2,'0')+':00 · '+(night()?'夜晚':'白天');
   document.getElementById('mstone').textContent='階段：'+st.msg+'　居民 '+st.pop+'　心情 '+Math.round(st.happy);
-  document.getElementById('log').textContent = st.log || (buildKind? '點地面放建築（'+SHAPES[buildKind].name+'）' : '點地面移動；靠近樹/石自動採集');
+  if(st.log && st.log!==lastLog){ lastLog=st.log; logLines.push(st.log); if(logLines.length>2) logLines.shift(); }
+  if(logLines.length===0) logLines.push('點地面移動；靠近樹/石自動採集','選建築放置、或與商隊交易');
+  document.getElementById('log').textContent = logLines.join('\n');
   const pv=document.getElementById('prev');
   if(pv){
     pv.textContent = ((buildKind||demolishMode) && preview) ? previewFor(preview.x,preview.y,buildKind) : '';
@@ -510,8 +520,10 @@ function ensureResources(){
   }catch(e){}
 }
 (function(){ const el=document.getElementById('trade'); if(!el) return;
-  el.innerHTML='<span class="tt">商隊</span><button data-t="wood2stone">木3→石1</button><button data-t="stone2wood">石2→木2</button><button data-t="gold2wood">金5→木3</button><button data-t="gold2stone">金5→石2</button>';
+  el.innerHTML='<button data-t="wood2stone">木3→石1</button><button data-t="stone2wood">石2→木2</button><button data-t="gold2wood">金5→木3</button><button data-t="gold2stone">金5→石2</button>';
   el.querySelectorAll('button').forEach(b=>{ b.onclick=()=>trade(b.getAttribute('data-t')); });
+  const tb=document.getElementById('tradeBtn');
+  if(tb) tb.onclick=()=>{ const open=el.classList.toggle('open'); tb.setAttribute('aria-expanded',open?'true':'false'); tb.textContent=open?'商隊交易 ▾':'商隊交易 ▴'; };
 })();
 window.__geociv={ st:()=>st, placeAt, gather, save, tick, checkStage, settleDay, moveTarget, setKind:(k)=>{buildKind=k;}, starMult, starsNear, farmsNear, previewFor, STAR_RANGE, getKind:()=>buildKind, demolishAt, setDemolish:(v)=>{demolishMode=v;}, setPreview:(x,y)=>{preview={x,y};}, canAfford, trade, onNewDay, ensureResources };
 
