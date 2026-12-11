@@ -76,8 +76,56 @@ const SPEED=6;              // 玩家每秒走幾格（固定速度）
 const NPC_SPEED=3.2;
 const DAY_SECONDS=120;
 
+/* ── 後期壓力常數（可調；集中在此） ─────────────────────────
+   CAP        倉庫上限：超過即丟棄（每日最多提示一次）
+   FARM_*     農田地力：連續耕作每 FARM_DECAY_EVERY 日 −FARM_DECAY_STEP，最低 FARM_MIN；
+              休耕 FALLOW_DAYS 日（產量 0）後回復滿；或花 FERT_WOOD 木施肥立即回復
+   MAINT_FOOD 非農田建築（工坊／市集／哨塔／廣場）每棟每日食物維護；
+              付不出維護 → 該棟當日不產出（不摧毀）
+   ──────────────────────────────────────────────────────── */
+const CAP={wood:200, stone:150, food:30, gold:100};
+const FARM_DECAY_EVERY=10, FARM_DECAY_STEP=0.10, FARM_MIN=0.50, FALLOW_DAYS=3, FERT_WOOD=2;
+const MAINT_FOOD=0.5;
+const MAINT_KINDS={hex:1, diamond:1, triangle:1, star:1};   // 住宅與農田不計維護
+
+function capRes(){
+  let cut=0;
+  for(const k in CAP){
+    const v=st.res[k]||0;
+    if(v>CAP[k]){ cut+=v-CAP[k]; st.res[k]=CAP[k]; }
+  }
+  if(cut>0.001 && st.capDay!==st.day){
+    st.capDay=st.day;
+    st.log='倉庫已滿：超出上限的資源被丟棄（上限 木'+CAP.wood+'／石'+CAP.stone+'／食'+CAP.food+'／金'+CAP.gold+'）';
+  }
+}
+
+// 單塊農田的地力倍率（0 = 休耕中）
+function fieldMult(b){
+  if((b.fallow||0)>0) return 0;
+  const steps=Math.floor((b.fdays||0)/FARM_DECAY_EVERY);
+  return Math.max(FARM_MIN, 1-FARM_DECAY_STEP*steps);
+}
+
+function setFallow(x,y,on){
+  const b=buildAt(x,y);
+  if(!b||b.kind!=='circle') return false;
+  if(on===false){ b.fallow=0; st.log='取消休耕：恢復耕作（地力 ×'+fieldMult(b).toFixed(2)+'）'; }
+  else { b.fallow=FALLOW_DAYS; st.log='休耕：'+FALLOW_DAYS+' 日後地力回復滿'; }
+  save(); render(); return true;
+}
+
+function fertilizeAt(x,y){
+  const b=buildAt(x,y);
+  if(!b||b.kind!=='circle'){ st.log='只能對農田施肥'; return false; }
+  if((st.res.wood||0)<FERT_WOOD){ st.log='施肥需要 '+FERT_WOOD+' 木'; return false; }
+  st.res.wood-=FERT_WOOD; b.fdays=0; b.fallow=0;
+  st.log='施肥：這塊農田地力已回復（木 −'+FERT_WOOD+'）';
+  save(); render(); return true;
+}
+
 const cv=document.getElementById('cv'), ctx=cv.getContext('2d');
-let st=null, running=false, last=0, buildKind=null, preview=null, audioCtx=null, BADSAVE=false;
+let st=null, running=false, last=0, buildKind=null, preview=null, audioCtx=null, BADSAVE=false, farmMode=null;
 let logLines=[], lastLog=null;
 
 function rng(seed){ let a=seed|0||1; return ()=>{ a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
@@ -131,10 +179,11 @@ function walkable(x,y){
 
 function gather(){
   const p=st.player, px=Math.floor(p.x), py=Math.floor(p.y);
-  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+  // 相鄰優先；最後也採自己站的這格（避免站在資源上時完全採不到）
+  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1],[0,0]]){
     const t=tileAt(px+dx,py+dy);
-    if(t==='tree'){ const gi=idx(px+dx,py+dy); setTile(px+dx,py+dy,'stump'); st.res.wood+=3; if(!Array.isArray(st.regrow))st.regrow=[]; st.regrow.push({i:gi,type:'tree',at:st.day+4}); st.log='採到木材 +3（樹樁 4 日後再生）'; return; }
-    if(t==='rock'){ const gi=idx(px+dx,py+dy); setTile(px+dx,py+dy,'rubble'); st.res.stone+=2; if(!Array.isArray(st.regrow))st.regrow=[]; st.regrow.push({i:gi,type:'rock',at:st.day+6}); st.log='採到石頭 +2（碎石 6 日後再生）'; return; }
+    if(t==='tree'){ const gi=idx(px+dx,py+dy); setTile(px+dx,py+dy,'stump'); st.res.wood+=3; if(!Array.isArray(st.regrow))st.regrow=[]; st.regrow.push({i:gi,type:'tree',at:st.day+4}); st.log='採到木材 +3（樹樁 4 日後再生）'; capRes(); return; }
+    if(t==='rock'){ const gi=idx(px+dx,py+dy); setTile(px+dx,py+dy,'rubble'); st.res.stone+=2; if(!Array.isArray(st.regrow))st.regrow=[]; st.regrow.push({i:gi,type:'rock',at:st.day+6}); st.log='採到石頭 +2（碎石 6 日後再生）'; capRes(); return; }
   }
 }
 
@@ -189,46 +238,74 @@ function demolishAt(x,y){
   st.builds.splice(i,1);
   for(const [k,v] of Object.entries(sh.cost)) st.res[k]+=Math.floor(v/2);
   if(sh.pop) st.pop=Math.max(2, st.pop-sh.pop);
-  st.log='已拆除 '+sh.name+'（退回一半材料）';
+  st.log='已拆除 '+sh.name+'（退回一半材料）'; capRes();
   checkStage(); save(); return true;
 }
 function previewFor(x,y,kind){
+  if(farmMode){
+    const b=buildAt(x,y);
+    if(!b||b.kind!=='circle') return '田務模式：點一塊農田';
+    const fm=fieldMult(b);
+    if(farmMode==='fert') return '施肥：木 −'+FERT_WOOD+'，地力 ×'+fm.toFixed(2)+' → ×1.00';
+    return (b.fallow? '取消休耕（恢復耕作，地力 ×'+fm.toFixed(2)+'）' : '休耕 '+FALLOW_DAYS+' 日（產量 0，之後地力回復滿；目前 ×'+fm.toFixed(2)+'）');
+  }
   if(demolishMode){ return buildAt(x,y)? '拆除模式：點建築拆除（退回一半材料）' : '拆除模式：這格沒有建築'; }
   if(!kind||!SHAPES[kind]) return '';
   const s=SHAPES[kind];
   if(kind==='circle'){
-    const nb=bonusAt(x,y,kind), sm=starMult(x,y);
-    return s.name+'：食物 '+(s.food*nb*sm).toFixed(1)+'/日（相鄰×'+nb.toFixed(1)+'、星形×'+sm.toFixed(2)+'）';
+    const nb=bonusAt(x,y,kind), sm=starMult(x,y), ex=buildAt(x,y);
+    const fm=ex&&ex.kind==='circle'? fieldMult(ex) : 1;
+    const tail=ex&&ex.kind==='circle'? ('（相鄰×'+nb.toFixed(1)+'、星形×'+sm.toFixed(2)+'、地力×'+fm.toFixed(2)+(ex.fallow?'・休耕中':'')+'）')
+                                     : ('（相鄰×'+nb.toFixed(1)+'、星形×'+sm.toFixed(2)+'、新田×1.00）');
+    return s.name+'：食物 '+(s.food*nb*sm*fm).toFixed(1)+'/日'+tail;
   }
   if(kind==='star'){
-    return s.name+'：範圍 '+STAR_RANGE+' 格，目前覆蓋 '+farmsNear(x,y)+' 塊農田（每塊 +'+(STAR_BONUS*100).toFixed(0)+'%）';
+    return s.name+'：範圍 '+STAR_RANGE+' 格，目前覆蓋 '+farmsNear(x,y)+' 塊農田（每塊 +'+(STAR_BONUS*100).toFixed(0)+'%；維護 '+MAINT_FOOD+' 食/日）';
   }
   if(kind==='square') return s.name+'：居民 +'+(s.pop)+'（每日需 '+s.pop+' 份食物）';
-  if(kind==='triangle') return s.name+'：夜間視野 '+s.vision+' 格（範圍效果）';
-  if(kind==='hex') return s.name+'：建材 +'+(s.craft*bonusAt(x,y,kind)).toFixed(1)+'/日';
-  if(kind==='diamond') return s.name+'：金幣 +'+(s.gold*bonusAt(x,y,kind)).toFixed(1)+'/日';
+  if(kind==='triangle') return s.name+'：夜間視野 '+s.vision+' 格（範圍效果；維護 '+MAINT_FOOD+' 食/日）';
+  if(kind==='hex') return s.name+'：建材 +'+(s.craft*bonusAt(x,y,kind)).toFixed(1)+'/日（維護 '+MAINT_FOOD+' 食/日）';
+  if(kind==='diamond') return s.name+'：金幣 +'+(s.gold*bonusAt(x,y,kind)).toFixed(1)+'/日（維護 '+MAINT_FOOD+' 食/日）';
   return s.name;
 }
 
 function settleDay(){
-  let food=0, gold=0, mats=0;
+  let food=0, gold=0, mats=0, idleMaint=0;
+  // 1) 農田：地力衰退（連續耕作每 10 日 −10%，最低 50%）；休耕日產量 0
   for(const b of st.builds){
+    if(b.kind!=='circle') continue;
+    if((b.fallow||0)>0){
+      b.fallow-=1;
+      if(b.fallow<=0){ b.fallow=0; b.fdays=0; }   // 休耕期滿 → 地力回復滿
+      continue;
+    }
+    const m=bonusAt(b.x,b.y,b.kind)*fieldMult(b);
+    food += SHAPES.circle.food*m*starMult(b.x,b.y);
+    b.fdays=(b.fdays||0)+1;
+  }
+  // 2) 建築維護：工坊／市集／哨塔／廣場 每棟每日 0.5 食；付不出 → 當日不產出（不摧毀）
+  let pool=(st.res.food||0)+food;
+  for(const b of st.builds){
+    if(!MAINT_KINDS[b.kind]) continue;
+    if(pool < MAINT_FOOD-1e-9){ idleMaint++; continue; }
+    pool -= MAINT_FOOD;
     const s=SHAPES[b.kind], m=bonusAt(b.x,b.y,b.kind);
-    if(s.food) food += s.food*m*starMult(b.x,b.y);
     if(s.gold) gold += s.gold*m;
     if(s.craft) mats += s.craft*m;
   }
-  st.res.food += food;
   st.res.gold += gold;
   st.res.stone += mats;
+  // 3) 居民吃飯
   const eat = st.pop;
-  st.res.food -= eat;
-  if(st.res.food < 0){
-    st.res.food = 0;
+  pool -= eat;
+  st.res.food = pool>0? pool : 0;
+  if(pool < -1e-9){
     if(st.pop>1){ st.pop-=1; st.log='糧食不足，一位居民離開了'; }
+    else st.log='糧食見底：沒有居民可以離開';
   } else {
-    st.log='結算：食物 +'+food.toFixed(1)+'、金幣 +'+gold.toFixed(1)+'、建材 +'+mats.toFixed(1)+'，'+eat+' 位居民吃掉 '+eat;
+    st.log='結算：食物 +'+food.toFixed(1)+'、金幣 +'+gold.toFixed(1)+'、建材 +'+mats.toFixed(1)+'，'+eat+' 位居民吃掉 '+eat+(idleMaint?'，'+idleMaint+' 棟缺維護停產':'');
   }
+  capRes();
   st.happy = clamp(50 + st.builds.filter(b=>b.kind==='star').length*10 - (st.res.food===0?20:0), 0, 100);
 }
 
@@ -280,7 +357,7 @@ function tick(dt){
 }
 
 function save(){ try{ st.version=2; localStorage.setItem('geociv2-save', JSON.stringify(st)); }catch(e){} }
-function load(){ try{ const s=localStorage.getItem('geociv2-save'); if(s){ const o=JSON.parse(s); if(o&&o.tiles&&o.tiles.length===W*H&&Array.isArray(o.builds)){ st=o; if(!st.version) st.version=1; if(!Array.isArray(st.regrow)) st.regrow=[]; if(st.tradeDay==null){ st.tradeDay=st.day; st.tradeCount=0; } if(st.rescueGiven==null) st.rescueGiven=false; if(st.rescuePointsDone==null) st.rescuePointsDone=false; return true; } try{ localStorage.setItem('geociv2-save-bad-'+Date.now(), s); }catch(_){} BADSAVE=true; st=null; return false; } }catch(e){ try{ const raw=localStorage.getItem('geociv2-save'); if(raw) localStorage.setItem('geociv2-save-bad-'+Date.now(), raw); }catch(_){} BADSAVE=true; st=null; return false; } return false; }
+function load(){ try{ const s=localStorage.getItem('geociv2-save'); if(s){ const o=JSON.parse(s); if(o&&o.tiles&&o.tiles.length===W*H&&Array.isArray(o.builds)){ st=o; for(const k in CAP) if((st.res[k]||0)>CAP[k]) st.res[k]=CAP[k]; if(!st.version) st.version=1; if(!Array.isArray(st.regrow)) st.regrow=[]; if(st.tradeDay==null){ st.tradeDay=st.day; st.tradeCount=0; } if(st.rescueGiven==null) st.rescueGiven=false; if(st.rescuePointsDone==null) st.rescuePointsDone=false; return true; } try{ localStorage.setItem('geociv2-save-bad-'+Date.now(), s); }catch(_){} BADSAVE=true; st=null; return false; } }catch(e){ try{ const raw=localStorage.getItem('geociv2-save'); if(raw) localStorage.setItem('geociv2-save-bad-'+Date.now(), raw); }catch(_){} BADSAVE=true; st=null; return false; } return false; }
 
 function footstep(){
   try{
@@ -398,25 +475,33 @@ function render(){
   document.getElementById('log').textContent = logLines.join('\n');
   const pv=document.getElementById('prev');
   if(pv){
-    pv.textContent = ((buildKind||demolishMode) && preview) ? previewFor(preview.x,preview.y,buildKind) : '';
+    pv.textContent = ((buildKind||demolishMode||farmMode) && preview) ? previewFor(preview.x,preview.y,buildKind) : '';
   }
   const bb=document.getElementById('build');
   if(bb.children.length===0){
     KEY_ORDER.forEach((k,i)=>{
       const b=document.createElement('button');
       b.textContent=(i+1)+' '+SHAPES[k].name;
-      b.onclick=()=>{ buildKind = (buildKind===k? null : k); demolishMode=false; preview=null; render(); };
+      b.onclick=()=>{ buildKind = (buildKind===k? null : k); demolishMode=false; farmMode=null; preview=null; render(); };
       bb.appendChild(b);
     });
     const dm=document.createElement('button');
-    dm.id='demolish'; dm.textContent='⛏ 拆除'; dm.onclick=()=>{ demolishMode=!demolishMode; buildKind=null; preview=null; render(); };
+    dm.id='demolish'; dm.textContent='⛏ 拆除'; dm.onclick=()=>{ demolishMode=!demolishMode; buildKind=null; farmMode=null; preview=null; render(); };
     bb.appendChild(dm);
+    const fw=document.createElement('button');
+    fw.id='fallow'; fw.textContent='🌾 休耕';
+    fw.onclick=()=>{ farmMode=(farmMode==='fallow'?null:'fallow'); buildKind=null; demolishMode=false; preview=null; render(); };
+    bb.appendChild(fw);
+    const ft=document.createElement('button');
+    ft.id='fert'; ft.textContent='🌱 施肥 木'+FERT_WOOD;
+    ft.onclick=()=>{ farmMode=(farmMode==='fert'?null:'fert'); buildKind=null; demolishMode=false; preview=null; render(); };
+    bb.appendChild(ft);
     const cx=document.createElement('button');
     cx.id='cancel'; cx.textContent='✕ 取消建造';
     cx.onclick=()=>{ buildKind=null; preview=null; render(); };
     bb.appendChild(cx);
   }
-  const btns=[...bb.children].filter(b=>b.id!=='cancel'&&b.id!=='demolish');
+  const btns=[...bb.children].filter(b=>b.id!=='cancel'&&b.id!=='demolish'&&b.id!=='fallow'&&b.id!=='fert');
   btns.forEach((b,i)=>{
     const k=KEY_ORDER[i];
     b.disabled=!canAfford(SHAPES[k].cost);
@@ -426,6 +511,10 @@ function render(){
   if(cb) cb.style.display = buildKind? 'inline-block' : 'none';
   const db=document.getElementById('demolish');
   if(db) db.style.outline = demolishMode? '2px solid #f87171' : 'none';
+  const fwb=document.getElementById('fallow');
+  if(fwb) fwb.style.outline = farmMode==='fallow'? '2px solid #f0c674' : 'none';
+  const ftb=document.getElementById('fert');
+  if(ftb) ftb.style.outline = farmMode==='fert'? '2px solid #8bd98f' : 'none';
 }
 
 function loop(now){
@@ -436,13 +525,20 @@ function loop(now){
 }
 
 cv.addEventListener('pointermove',(e)=>{
-  if(!buildKind && !demolishMode) return;
+  if(!buildKind && !demolishMode && !farmMode) return;
   const {sx,sy}=camOffset();
   preview={ x:Math.floor((e.clientX+sx)/TILE), y:Math.floor((e.clientY+sy)/TILE) };
 });
 cv.addEventListener('click',(e)=>{
   const {sx,sy}=camOffset();
   const tx=Math.floor((e.clientX+sx)/TILE), ty=Math.floor((e.clientY+sy)/TILE);
+  if(farmMode){
+    const b=buildAt(tx,ty);
+    if(!b||b.kind!=='circle'){ st.log='田務模式：點一塊農田'; }
+    else if(farmMode==='fallow') setFallow(tx,ty,(b.fallow||0)===0);
+    else fertilizeAt(tx,ty);
+    render(); return;
+  }
   if(demolishMode){ demolishAt(tx,ty); render(); return; }
   if(buildKind){ placeAt(tx,ty); return; }
   moveTarget(tx,ty);
@@ -459,7 +555,7 @@ window.addEventListener('keydown',(e)=>{
     footstep();
   }
   if(e.key>='1'&&e.key<='6'){ buildKind=KEY_ORDER[Number(e.key)-1]; preview=null; render(); }
-  if(e.key==='Escape'){ buildKind=null; preview=null; render(); }
+  if(e.key==='Escape'){ buildKind=null; farmMode=null; preview=null; render(); }
 });
 
 document.getElementById('go').onclick=()=>{
@@ -481,7 +577,7 @@ function trade(kind){
   for(const k in q.f) if((st.res[k]||0)<q.f[k]){ st.log='商隊：資源不足'; render(); return false; }
   for(const k in q.f) st.res[k]-=q.f[k];
   for(const k in q.t) st.res[k]=(st.res[k]||0)+q.t[k];
-  st.tradeCount++; st.log='商隊交易完成（今日 '+st.tradeCount+'/2）'; save(); render(); return true;
+  st.tradeCount++; st.log='商隊交易完成（今日 '+st.tradeCount+'/2）'; capRes(); save(); render(); return true;
 }
 function onNewDay(){
   try{
@@ -525,6 +621,7 @@ function ensureResources(){
   const tb=document.getElementById('tradeBtn');
   if(tb) tb.onclick=()=>{ const open=el.classList.toggle('open'); tb.setAttribute('aria-expanded',open?'true':'false'); tb.textContent=open?'商隊交易 ▾':'商隊交易 ▴'; };
 })();
-window.__geociv={ st:()=>st, placeAt, gather, save, tick, checkStage, settleDay, moveTarget, setKind:(k)=>{buildKind=k;}, starMult, starsNear, farmsNear, previewFor, STAR_RANGE, getKind:()=>buildKind, demolishAt, setDemolish:(v)=>{demolishMode=v;}, setPreview:(x,y)=>{preview={x,y};}, canAfford, trade, onNewDay, ensureResources };
+window.__geociv={ st:()=>st, placeAt, gather, save, tick, checkStage, settleDay, moveTarget, setKind:(k)=>{buildKind=k;}, starMult, starsNear, farmsNear, previewFor, STAR_RANGE, getKind:()=>buildKind, demolishAt, setDemolish:(v)=>{demolishMode=v;}, setPreview:(x,y)=>{preview={x,y};}, canAfford, trade, onNewDay, ensureResources,
+  capRes, fieldMult, setFallow, fertilizeAt, CAP, MAINT_FOOD, FARM_DECAY_EVERY, FARM_DECAY_STEP, FARM_MIN, FALLOW_DAYS, FERT_WOOD, MAINT_KINDS };
 
 </script></body></html>
