@@ -1,0 +1,39 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>itch 說明文字（一鍵複製）</title>
+<style>
+body{background:#0b1117;color:#e9eef5;font:16px/1.7 "WenQuanYi Zen Hei","Noto Sans TC",sans-serif;padding:18px;margin:0}
+h1{font-size:18px;margin:0 0 12px}
+textarea{width:100%;height:52vh;background:#121c26;color:#e9eef5;border:1px solid #24303c;border-radius:12px;padding:12px;font:15px/1.7 inherit}
+button{width:100%;margin-top:12px;min-height:56px;border:none;border-radius:12px;background:#2563eb;color:#fff;font-size:18px;font-weight:700}
+p{font-size:13px;color:#9fb2c4;margin-top:10px}
+</style></head><body>
+<h1>itch Description：按下面按鈕複製，貼到 itch 的 Description 框</h1>
+<textarea id="t" readonly>40×40 的荒地，用六種幾何建築把荒地變成營地。
+
+玩法：點地面移動，靠近樹或石頭自動採集 → 選建築、看綠色預覽、點空地放下 → 每天結算（農田產食、市集產金、居民吃掉食物）→ 集滿 3 棟就點起營火，荒地變營地。
+
+六種幾何
+方形・住宅（木10，人口+4）
+圓形・農田（木8，每日產食2）
+三角・哨塔（石8，視野6）
+六角・工坊（石10，每日建材1）
+菱形・市集（木6+石6，每日金3）
+星形・廣場（石5，範圍內農田+12%）
+
+這版的重點
+・樹樁 4 日、碎石 6 日自動再生，不會採完就死
+・商隊免建市集：木3→石1、石2→木2、金5→木3或石2，每日 2 筆
+・食物見底最多掉到 1 人（主角），主角會自己覓食
+・單檔 HTML、離線可玩、無廣告、無追蹤
+
+回饋：GitHub Issues 或直接留言</textarea>
+<button id="b">複製全部</button>
+<p id="s">若按鈕沒反應：長按文字框 → 全選 → 複製。</p>
+<script>
+document.getElementById('b').onclick=async()=>{
+  const t=document.getElementById('t'); const s=document.getElementById('s');
+  try{ t.select(); t.setSelectionRange(0,t.value.length); const ok=document.execCommand('copy'); if(!ok) await navigator.clipboard.writeText(t.value); s.textContent='已複製，去 itch 貼上吧。'; }
+  catch(e){ try{ await navigator.clipboard.writeText(t.value); s.textContent='已複製，去 itch 貼上吧。'; }catch(_){ s.textContent='自動複製被擋，請長按文字框全選後複製。'; } }
+};
+</script></body></html>
