@@ -28,6 +28,9 @@ canvas{display:block;width:100vw;height:100vh;image-rendering:pixelated}
 #intro p,#intro li{font-size:13px;color:#cbd5e1;line-height:1.8}
 #intro ol{margin:8px 0 12px 18px}
 #go{width:100%;padding:12px;border:none;border-radius:10px;background:#2563eb;color:#fff;font-weight:800}
+#trade{position:fixed;left:8px;bottom:8px;display:flex;gap:6px;flex-wrap:wrap;z-index:6;max-width:92vw}
+#trade button{background:#1d2a38;color:#cfe0f2;border:1px solid #2f4a63;border-radius:8px;padding:6px 8px;font-size:12px}
+#trade button:active{background:#2563eb}#trade .tt{font-size:11px;color:#8ea3b6;align-self:center}
 </style></head><body>
 <canvas id="cv"></canvas>
 <div id="hud">
@@ -37,6 +40,7 @@ canvas{display:block;width:100vw;height:100vh;image-rendering:pixelated}
 </div>
 <div id="build"></div>
 <div id="prev"></div>
+<div id="trade"></div>
 <div id="log">點地面移動；靠近樹/石自動採集</div>
 <div id="intro"><div>
   <h1>幾何文明 · 荒地</h1>
@@ -66,7 +70,7 @@ const NPC_SPEED=3.2;
 const DAY_SECONDS=120;
 
 const cv=document.getElementById('cv'), ctx=cv.getContext('2d');
-let st=null, running=false, last=0, buildKind=null, preview=null, audioCtx=null;
+let st=null, running=false, last=0, buildKind=null, preview=null, audioCtx=null, BADSAVE=false;
 
 function rng(seed){ let a=seed|0||1; return ()=>{ a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
 
@@ -121,8 +125,8 @@ function gather(){
   const p=st.player, px=Math.floor(p.x), py=Math.floor(p.y);
   for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
     const t=tileAt(px+dx,py+dy);
-    if(t==='tree'){ setTile(px+dx,py+dy,'grass'); st.res.wood+=3; st.log='採到木材 +3'; return; }
-    if(t==='rock'){ setTile(px+dx,py+dy,'grass'); st.res.stone+=2; st.log='採到石頭 +2'; return; }
+    if(t==='tree'){ const gi=idx(px+dx,py+dy); setTile(px+dx,py+dy,'stump'); st.res.wood+=3; if(!Array.isArray(st.regrow))st.regrow=[]; st.regrow.push({i:gi,type:'tree',at:st.day+4}); st.log='採到木材 +3（樹樁 4 日後再生）'; return; }
+    if(t==='rock'){ const gi=idx(px+dx,py+dy); setTile(px+dx,py+dy,'rubble'); st.res.stone+=2; if(!Array.isArray(st.regrow))st.regrow=[]; st.regrow.push({i:gi,type:'rock',at:st.day+6}); st.log='採到石頭 +2（碎石 6 日後再生）'; return; }
   }
 }
 
@@ -261,14 +265,14 @@ function tickNpcs(dt){
 
 function tick(dt){
   st.t+=dt;
-  if(st.t>=DAY_SECONDS){ st.t=0; st.day++; settleDay(); save(); }
+  if(st.t>=DAY_SECONDS){ st.t=0; st.day++; settleDay(); onNewDay(); save(); }
   tickPlayer(dt); tickNpcs(dt);
   st.acc=(st.acc||0)+dt;
   if(st.acc>0.7){ st.acc=0; gather(); }
 }
 
 function save(){ try{ st.version=2; localStorage.setItem('geociv2-save', JSON.stringify(st)); }catch(e){} }
-function load(){ try{ const s=localStorage.getItem('geociv2-save'); if(s){ const o=JSON.parse(s); if(o&&o.tiles&&o.tiles.length===W*H&&Array.isArray(o.builds)){ st=o; if(!st.version) st.version=1; return true; } localStorage.removeItem('geociv2-save'); } }catch(e){ try{ localStorage.removeItem('geociv2-save'); }catch(_){} } return false; }
+function load(){ try{ const s=localStorage.getItem('geociv2-save'); if(s){ const o=JSON.parse(s); if(o&&o.tiles&&o.tiles.length===W*H&&Array.isArray(o.builds)){ st=o; if(!st.version) st.version=1; if(!Array.isArray(st.regrow)) st.regrow=[]; if(st.tradeDay==null){ st.tradeDay=st.day; st.tradeCount=0; } if(st.rescueGiven==null) st.rescueGiven=false; if(st.rescuePointsDone==null) st.rescuePointsDone=false; return true; } try{ localStorage.setItem('geociv2-save-bad-'+Date.now(), s); }catch(_){} BADSAVE=true; st=null; return false; } }catch(e){ try{ const raw=localStorage.getItem('geociv2-save'); if(raw) localStorage.setItem('geociv2-save-bad-'+Date.now(), raw); }catch(_){} BADSAVE=true; st=null; return false; } return false; }
 
 function footstep(){
   try{
@@ -452,10 +456,63 @@ document.getElementById('go').onclick=()=>{
   document.getElementById('intro').style.display='none';
   try{ audioCtx=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){}
   if(!st) st=newState();
+  if(BADSAVE){ st.log='存檔損壞，已重新開始；舊檔已備份（geociv2-save-bad-*）未刪除'; BADSAVE=false; }
+  ensureResources();
   running=true; last=performance.now(); requestAnimationFrame(loop);
 };
 
 if(load()){ st.log='讀取存檔：第 '+st.day+' 天，'+st.msg; }
-window.__geociv={ st:()=>st, placeAt, gather, save, tick, checkStage, settleDay, moveTarget, setKind:(k)=>{buildKind=k;}, starMult, starsNear, farmsNear, previewFor, STAR_RANGE, getKind:()=>buildKind, demolishAt, setDemolish:(v)=>{demolishMode=v;}, setPreview:(x,y)=>{preview={x,y};}, canAfford };
+function trade(kind){
+  if(!st) return false;
+  if(st.tradeDay!==st.day){ st.tradeDay=st.day; st.tradeCount=0; }
+  if((st.tradeCount||0)>=2){ st.log='商隊：今天已交易 2 筆（上限）'; render(); return false; }
+  const T={wood2stone:{f:{wood:3},t:{stone:1}},stone2wood:{f:{stone:2},t:{wood:2}},gold2wood:{f:{gold:5},t:{wood:3}},gold2stone:{f:{gold:5},t:{stone:2}}};
+  const q=T[kind]; if(!q) return false;
+  for(const k in q.f) if((st.res[k]||0)<q.f[k]){ st.log='商隊：資源不足'; render(); return false; }
+  for(const k in q.f) st.res[k]-=q.f[k];
+  for(const k in q.t) st.res[k]=(st.res[k]||0)+q.t[k];
+  st.tradeCount++; st.log='商隊交易完成（今日 '+st.tradeCount+'/2）'; save(); render(); return true;
+}
+function onNewDay(){
+  try{
+    if(st.tradeDay!==st.day){ st.tradeDay=st.day; st.tradeCount=0; }
+    if(Array.isArray(st.regrow)){
+      const keep=[];
+      for(const r of st.regrow){
+        const x=r.i%W, y=Math.floor(r.i/W);
+        const covered=st.builds.some(b=>b.x===x&&b.y===y);
+        if(st.day>=r.at&&!covered&&(st.tiles[r.i]==='stump'||st.tiles[r.i]==='rubble')) st.tiles[r.i]=r.type;
+        else if(st.day>=r.at&&covered) keep.push(r);
+        else keep.push(r);
+      }
+      st.regrow=keep;
+    }
+    const hasRes=st.tiles.some(t=>t==='tree'||t==='rock'||t==='stump'||t==='rubble');
+    const foodProd=st.builds.some(b=>(SHAPES[b.kind]||{}).food);
+    if(!st.rescueGiven&&st.res.food<=0&&!hasRes&&!foodProd){ st.rescueGiven=true; st.res.wood+=8; st.res.food+=2; st.log='救援：糧食與資源見底，補木8、食2（僅一次）'; }
+  }catch(e){}
+}
+function ensureResources(){
+  try{
+    if(!st||!st.tiles||st.rescuePointsDone) return;
+    if(st.tiles.some(t=>t==='tree'||t==='rock'||t==='stump'||t==='rubble')) return;
+    const spots=[];
+    for(let i=0;i<st.tiles.length&&spots.length<3;i++){
+      if(st.tiles[i]!=='grass') continue;
+      const x=i%W,y=Math.floor(i/W);
+      if(st.builds.some(b=>b.x===x&&b.y===y)) continue;
+      if(Math.floor(st.player.x)===x&&Math.floor(st.player.y)===y) continue;
+      spots.push(i);
+    }
+    if(spots.length<3) return;
+    st.tiles[spots[0]]='tree'; st.tiles[spots[1]]='tree'; st.tiles[spots[2]]='rock';
+    st.rescuePointsDone=true; st.log='地圖資源已耗盡：補 2 樹 1 石（一次性）';
+  }catch(e){}
+}
+(function(){ const el=document.getElementById('trade'); if(!el) return;
+  el.innerHTML='<span class="tt">商隊</span><button data-t="wood2stone">木3→石1</button><button data-t="stone2wood">石2→木2</button><button data-t="gold2wood">金5→木3</button><button data-t="gold2stone">金5→石2</button>';
+  el.querySelectorAll('button').forEach(b=>{ b.onclick=()=>trade(b.getAttribute('data-t')); });
+})();
+window.__geociv={ st:()=>st, placeAt, gather, save, tick, checkStage, settleDay, moveTarget, setKind:(k)=>{buildKind=k;}, starMult, starsNear, farmsNear, previewFor, STAR_RANGE, getKind:()=>buildKind, demolishAt, setDemolish:(v)=>{demolishMode=v;}, setPreview:(x,y)=>{preview={x,y};}, canAfford, trade, onNewDay, ensureResources };
 
 </script></body></html>
