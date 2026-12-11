@@ -1,0 +1,72 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1080px;height:1350px;background:#0b1117;color:#e9eef5;
+  font-family:"WenQuanYi Zen Hei","Noto Sans TC",sans-serif;padding:44px 48px;overflow:hidden}
+h1{font-size:52px;letter-spacing:1px}
+.sub{color:#9fb2c4;font-size:22px;margin-top:6px}
+.rule{height:3px;background:linear-gradient(90deg,#2563eb,#8bd98f,#f0c674);margin:22px 0 26px;border-radius:2px}
+h2{font-size:24px;color:#8fb3d9;margin-bottom:14px;letter-spacing:1px}
+.loop{display:flex;align-items:center;gap:10px;margin-bottom:26px}
+.step{flex:1;background:#121c26;border:1px solid #223343;border-radius:14px;padding:14px 10px;text-align:center}
+.step b{display:block;font-size:21px;margin-bottom:4px}
+.step span{font-size:14px;color:#9fb2c4;line-height:1.45}
+.arrow{color:#3f5d7a;font-size:26px}
+.grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:24px}
+.shape{background:#121c26;border:1px solid #223343;border-radius:14px;padding:12px;display:flex;gap:12px;align-items:center}
+.ico{width:44px;height:44px;flex:0 0 44px;display:flex;align-items:center;justify-content:center}
+.sq{background:#8fb3d9}.ci{background:#8bd98f;border-radius:50%}
+.tri{width:0;height:0;border-left:22px solid transparent;border-right:22px solid transparent;border-bottom:40px solid #d9a68f}
+.hx{background:#c9a8e0;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%)}
+.dm{background:#e8d38f;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.st{background:#f0c674;clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
+.shape b{font-size:18px;display:block}
+.shape span{font-size:13.5px;color:#9fb2c4;line-height:1.4}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:22px}
+.box{background:#121c26;border:1px solid #223343;border-radius:14px;padding:14px 16px}
+.box b{color:#f0c674;font-size:18px;display:block;margin-bottom:8px}
+.box p{font-size:15px;color:#c3d3e2;line-height:1.6}
+.tag{display:inline-block;background:#17324d;border:1px solid #2f5f8a;color:#9fd0ff;font-size:13px;border-radius:999px;padding:3px 10px;margin:0 6px 6px 0}
+.foot{margin-top:18px;border-top:1px solid #223343;padding-top:14px;font-size:14px;color:#8ea3b6;line-height:1.7}
+</style></head><body>
+<h1>幾何文明 · 荒地 <span style="color:#f0c674;font-size:26px">v3</span></h1>
+<div class="sub">40×40 的荒地，用六種幾何建築，把荒地變成營地。</div>
+<div class="rule"></div>
+
+<h2>核心循環</h2>
+<div class="loop">
+  <div class="step"><b>走動採集</b><span>靠近樹／石自動採<br>樹+3木、石+2石</span></div>
+  <div class="arrow">▶</div>
+  <div class="step"><b>蓋建築</b><span>六種幾何各有空間法則</span></div>
+  <div class="arrow">▶</div>
+  <div class="step"><b>每日結算</b><span>農田產食、市集產金<br>居民吃掉食物</span></div>
+  <div class="arrow">▶</div>
+  <div class="step"><b>養人口 · 升級</b><span>集滿 3 棟點營火<br>荒地 → 營地</span></div>
+</div>
+
+<h2>六種幾何（成本 / 效果）</h2>
+<div class="grid">
+  <div class="shape"><div class="ico"><div class="sq" style="width:38px;height:38px;border-radius:4px"></div></div><div><b>方形 · 住宅</b><span>木10 · 人口+4</span></div></div>
+  <div class="shape"><div class="ico"><div class="ci" style="width:38px;height:38px"></div></div><div><b>圓形 · 農田</b><span>木8 · 每日產食2</span></div></div>
+  <div class="shape"><div class="ico"><div class="tri"></div></div><div><b>三角 · 哨塔</b><span>石8 · 視野6</span></div></div>
+  <div class="shape"><div class="ico"><div class="hx" style="width:40px;height:40px"></div></div><div><b>六角 · 工坊</b><span>石10 · 每日建材1</span></div></div>
+  <div class="shape"><div class="ico"><div class="dm" style="width:40px;height:40px"></div></div><div><b>菱形 · 市集</b><span>木6+石6 · 每日金3</span></div></div>
+  <div class="shape"><div class="ico"><div class="st" style="width:40px;height:40px"></div></div><div><b>星形 · 廣場</b><span>石5 · 範圍內農田 +12%</span></div></div>
+</div>
+
+<h2>資源規則（v3 修正後）</h2>
+<div class="two">
+  <div class="box"><b>再生，不會採完就死</b><p>樹採完變「樹樁」，4 遊戲日長回；石變「碎石」，6 日長回。<br>建築蓋在上面 → 倒數暫停，拆掉才繼續。<br>樹樁／碎石不能重複採。</p></div>
+  <div class="box"><b>商隊（免蓋市集）</b><p>木3→石1　石2→木2<br>金5→木3　金5→石2<br>每遊戲日最多 2 筆；來回換是淨虧，沒有套利。</p></div>
+</div>
+
+<div class="two">
+  <div class="box"><b>壓力與底線</b><p>每位居民每天吃掉 1 食物。<br>食物見底 → 人口 −1，但<b style="color:#8bd98f">最低保留 1 人（主角）</b>，不會直接結束。<br>真的山窮水盡（無資源、無農田、食物 0）→ 一次性救援：木8＋食2。</p></div>
+  <div class="box"><b>存檔</b><p>瀏覽器 localStorage，版本 v2。<br>舊檔可讀、自動遷移。<br>壞檔不刪除：另存備份並明示重新開始。</p></div>
+</div>
+
+<div class="foot">
+  <span class="tag">公開試玩中</span><span class="tag">手機／電腦</span><span class="tag">離線可玩</span><span class="tag">無追蹤、無外部請求</span><br>
+  目前狀態：可玩到「營地」階段；真人試玩仍以創辦人 1 人為主，尚未對外招募。
+</div>
+</body></html>
