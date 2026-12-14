@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenClaw 節點連線指令</title>
+<style>body{font-family:-apple-system,"PingFang TC",sans-serif;margin:24px;background:#0f1115;color:#e8eaf0}
+h1{font-size:20px}p{color:#a8b0bf;font-size:14px}
+pre{background:#1b1f2a;padding:14px;border-radius:10px;white-space:pre-wrap;word-break:break-all;font-size:14px}
+button{display:block;width:100%;padding:16px;font-size:18px;border:0;border-radius:12px;background:#3b82f6;color:#fff;font-weight:700}
+.ok{color:#4ade80}</style></head><body>
+<h1>Mac 節點連線指令</h1>
+<p>在 Mac 終端機貼上這行。連結 <b>10 分鐘內有效</b>（2026-12-14 14:25 UTC 產生），過期請跟小龍下說「再生一組」。</p>
+<pre id="cmd">npx -y openclaw@2026.11.5 connect https://gw.yong-he-rent.com/j/vSSYrd81OGiZQhPrcq1JvA --service --session-host</pre>
+<button onclick="cp()">複製全部</button>
+<p id="msg" class="ok"></p>
+<script>
+function cp(){const t=document.getElementById('cmd').innerText.trim();
+if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(()=>show('已複製，去終端機貼上'),()=>fallback(t));}else fallback(t);}
+function fallback(t){const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();show('已複製，去終端機貼上');}
+function show(s){document.getElementById('msg').textContent=s;}
+</script>
+</body></html>
